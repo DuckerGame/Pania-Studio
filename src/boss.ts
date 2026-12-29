@@ -13,7 +13,7 @@ type Step =
   | { pose: Pose; secs: number; rot?: number; hold?: Hold; say?: string; reply?: { w: Worker; text: string } };
 
 const DOOR: P2 = { x: -7.55, z: -3.4 };
-const DROP_GEO = new THREE.BoxGeometry(0.07, 0.11, 0.07);
+const DROP_GEO = new THREE.SphereGeometry(0.045, 8, 6);
 const DROP_MAT = glow('#8fd8ff', 1.5);
 /** first clause of an instruction, short enough for a speech bubble */
 const brief = (t: string) => {
@@ -24,7 +24,7 @@ const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 const between = (a: number, b: number) => a + Math.random() * (b - a);
 
 /**
- * Oskar, the orchestrator. Mostly at his desk, but he does rounds: checks on agents that wait for
+ * The team lead, the orchestrator. Mostly at his desk, but he does rounds: checks on agents that wait for
  * input or failed, peeks over shoulders, studies the quota wall and the pinboard, fetches coffee,
  * paces on the phone and dances when a set is on.
  */

@@ -109,7 +109,7 @@ export const S = locale({
     // demo receipt
     demoProjects: ['Agent Office', 'Website relaunch', 'Data pipeline', 'Mobile app', 'Scratch'],
     demoThreads: [
-      'Pixel office: receipt view',
+      'Pania Studio: receipt view',
       'Refactor the checkout flow',
       'Move ETL to Parquet',
       'Push notifications',
@@ -217,7 +217,7 @@ export const S = locale({
     lessThan: (v: string) => `<${v}`,
     demoProjects: ['Agent Office', 'Website-Relaunch', 'Datenpipeline', 'Mobile-App', 'Scratch'],
     demoThreads: [
-      'Pixel-Büro: Kassenbon-Ansicht',
+      'Pania Studio: Kassenbon-Ansicht',
       'Checkout-Flow refactoren',
       'ETL nach Parquet umstellen',
       'Push-Benachrichtigungen',

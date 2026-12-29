@@ -5,14 +5,19 @@ export interface Account {
   name: string;
   left: number;
   resetAt: number;
+  /** reset credits banked */
   badge?: number;
+  /** length of the window, if known: gives the pace */
+  minutes?: number;
 }
 
 export interface Pool {
   id: string;
   label: string;
   left: number;
+  /** 0 if the provider does not say */
   resetAt: number;
+  minutes?: number;
   trend: 'up' | 'down' | 'flat' | 'session';
   delta?: string;
   note?: string;
@@ -20,18 +25,26 @@ export interface Pool {
 }
 
 export interface UsageGroup {
+  /** the provider itself (codex, claude, grok, antigravity, …) */
+  id: string;
+  /** whose people in the office work on it */
   provider: Provider;
   label: string;
+  /** reset credits of its only account */
+  badge?: number;
   pools: Pool[];
 }
 
-/** Rate-limit pools per provider. Demo values for now; the T3 adapter will fill the same shape. */
+/** Rate-limit pools per provider: demo values here, T3's own in t3source.ts. */
 export interface UsageSource {
   groups(): UsageGroup[];
+  /** providers without limits, and why; a failed refresh */
+  notices?(): string[];
   update(dt: number, running: Record<Provider, number>): void;
 }
 
 const H = 3600_000, D = 24 * H;
+const WEEK = 7 * 24 * 60, MONTH = 31 * 24 * 60;
 
 export class DemoUsage implements UsageSource {
   private data: UsageGroup[];
@@ -39,6 +52,7 @@ export class DemoUsage implements UsageSource {
     const now = Date.now();
     this.data = [
       {
+        id: 'codex',
         provider: 'codex',
         label: 'Codex',
         pools: [
@@ -50,27 +64,29 @@ export class DemoUsage implements UsageSource {
             trend: 'up',
             delta: '+26%',
             accounts: [
-              { name: 'Codex-2', left: 0.48, resetAt: now + 6 * D + 5 * H, badge: 2 },
-              { name: 'Codex', left: 0.9, resetAt: now + 6 * D + 11 * H, badge: 1 },
+              { name: 'Codex-2', left: 0.48, resetAt: now + 6 * D + 5 * H, minutes: WEEK, badge: 2 },
+              { name: 'Codex', left: 0.9, resetAt: now + 6 * D + 11 * H, minutes: WEEK, badge: 1 },
             ],
           },
         ],
       },
       {
+        id: 'claude',
         provider: 'claude',
         label: 'Claude',
         pools: [
-          { id: 'claude-session', label: 'Session', left: 1, resetAt: now + 4 * H + 57 * 60_000, trend: 'session' },
-          { id: 'claude-weekly', label: 'Weekly', left: 0.23, resetAt: now + 2 * D + 17 * H, trend: 'up' },
-          { id: 'claude-fable', label: 'Weekly · Fable', left: 1, resetAt: now + 2 * D + 17 * H, trend: 'down' },
+          { id: 'claude-session', label: 'Session', left: 1, resetAt: now + 4 * H + 57 * 60_000, minutes: 300, trend: 'session' },
+          { id: 'claude-weekly', label: 'Weekly', left: 0.23, resetAt: now + 2 * D + 17 * H, minutes: WEEK, trend: 'up' },
+          { id: 'claude-fable', label: 'Weekly · Fable', left: 1, resetAt: now + 2 * D + 17 * H, minutes: WEEK, trend: 'down' },
         ],
       },
       {
+        id: 'cursor',
         provider: 'cursor',
         label: 'Cursor',
         pools: [
-          { id: 'cursor-models', label: 'Cursor Models', left: 1, resetAt: now + 30 * D + 19 * H, trend: 'flat', note: T3.cursorAuto },
-          { id: 'cursor-other', label: 'Other Models', left: 0.62, resetAt: now + 30 * D + 19 * H, trend: 'flat', note: T3.cursorApi },
+          { id: 'cursor-models', label: 'Cursor Models', left: 1, resetAt: now + 30 * D + 19 * H, minutes: MONTH, trend: 'flat', note: T3.cursorAuto },
+          { id: 'cursor-other', label: 'Other Models', left: 0.62, resetAt: now + 30 * D + 19 * H, minutes: MONTH, trend: 'flat', note: T3.cursorApi },
         ],
       },
     ];

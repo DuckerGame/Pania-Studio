@@ -5,6 +5,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { usageLimits, type LimitProvider } from './limits.ts';
 
 /**
  * Read-only bridge to the local T3 Code app.
@@ -137,18 +138,8 @@ function get(sql: string, ...params: (string | number | null)[]): Row | undefine
 
 // ---------------------------------------------------------------- providers / rates
 
-interface ProviderCache {
-  instanceId: string;
-  driver: string;
-  displayName: string;
-  enabled: boolean;
+interface ProviderCache extends LimitProvider {
   status?: string;
-  usageLimits?: {
-    checkedAt?: string;
-    windows?: { id: string; kind: string; label: string; usedPercent: number; windowDurationMins?: number; resetsAt?: string }[];
-    resetCredits?: { availableCount?: number; nextExpiresAt?: string };
-    unavailable?: { reason?: string };
-  };
 }
 
 let providerCache: { at: number; list: ProviderCache[] } | null = null;
@@ -1109,79 +1100,8 @@ function snapshot(hours: number, seats: number) {
 
 // ---------------------------------------------------------------- usage
 
-const DAY_MIN = 24 * 60;
-/** Cursor windows the client has an explanatory note for */
-const CURSOR_NOTES = ['autoPercentUsed', 'apiPercentUsed'];
-const GROUP_LABEL: Record<Provider, string> = { codex: 'Codex', claude: 'Claude', cursor: 'Cursor', gemini: 'Gemini' };
-
 function usage() {
-  const now = Date.now();
-  type Win = NonNullable<NonNullable<ProviderCache['usageLimits']>['windows']>[number];
-  const groups = new Map<Provider, { provider: Provider; label: string; checkedAt: string; instances: { p: ProviderCache; windows: Win[] }[] }>();
-  /** reason: 'no-data' | 'no-provider' | 'unavailable' (T3's own words in `detail`) */
-  const missing: { provider: string; instanceId: string; reason: string; detail?: string }[] = [];
-  for (const p of providers()) {
-    const provider = providerFor(p.instanceId, '');
-    if (!p.enabled) continue;
-    const windows = p.usageLimits?.windows ?? [];
-    if (!windows.length) {
-      const why = p.usageLimits?.unavailable?.reason;
-      missing.push({ provider, instanceId: p.instanceId, ...(why ? { reason: 'unavailable', detail: why } : { reason: 'no-data' }) });
-      continue;
-    }
-    const g = groups.get(provider) ?? { provider, label: GROUP_LABEL[provider], checkedAt: '', instances: [] };
-    g.instances.push({ p, windows });
-    if ((p.usageLimits?.checkedAt ?? '') > g.checkedAt) g.checkedAt = p.usageLimits?.checkedAt ?? '';
-    groups.set(provider, g);
-  }
-
-  const pace = (w: Win, resetAt: number) => {
-    const dur = (w.windowDurationMins ?? (w.kind === 'monthly' ? 30 * DAY_MIN : w.kind === 'weekly' ? 7 * DAY_MIN : 300)) * MIN;
-    const elapsed = Math.min(1, Math.max(0, 1 - (resetAt - now) / dur));
-    return w.usedPercent - elapsed * 100;
-  };
-
-  const order: Provider[] = ['codex', 'claude', 'cursor', 'gemini'];
-  const out = order
-    .filter((p) => groups.has(p))
-    .map((provider) => {
-      const g = groups.get(provider)!;
-      const ids: string[] = [];
-      for (const inst of g.instances) for (const w of inst.windows) if (!ids.includes(w.id)) ids.push(w.id);
-      const pools = ids.map((wid) => {
-        const hits = g.instances.map((inst) => ({ inst, w: inst.windows.find((w) => w.id === wid) })).filter((h): h is { inst: (typeof g.instances)[number]; w: Win } => !!h.w);
-        const w0 = hits[0].w;
-        const accounts =
-          g.instances.length > 1
-            ? hits
-                .map(({ inst, w }) => ({
-                  name: inst.p.displayName,
-                  left: Math.max(0, 1 - w.usedPercent / 100),
-                  resetAt: ms(w.resetsAt),
-                  ...(inst.p.usageLimits?.resetCredits?.availableCount ? { badge: inst.p.usageLimits.resetCredits.availableCount } : {}),
-                }))
-                .sort((a, b) => a.left - b.left)
-            : undefined;
-        const left = accounts ? accounts.reduce((s, a) => s + a.left, 0) / accounts.length : Math.max(0, 1 - w0.usedPercent / 100);
-        const resetAt = accounts ? Math.min(...accounts.map((a) => a.resetAt)) : ms(w0.resetsAt);
-        const ahead = hits.reduce((s, h) => s + pace(h.w, ms(h.w.resetsAt)), 0) / hits.length;
-        const trend = w0.kind === 'session' ? 'session' : ahead > 3 ? 'up' : ahead < -3 ? 'down' : 'flat';
-        return {
-          id: `${provider}-${wid.replace(/_/g, '-')}`,
-          label: w0.label,
-          left,
-          resetAt,
-          trend,
-          ...(trend === 'up' || trend === 'down' ? { delta: `${ahead > 0 ? '+' : ''}${Math.round(ahead)}%` } : {}),
-          ...(provider === 'cursor' && CURSOR_NOTES.includes(wid) ? { note: wid } : {}),
-          ...(accounts ? { accounts } : {}),
-          kind: w0.kind,
-        };
-      });
-      return { provider, label: g.label, pools, checkedAt: g.checkedAt };
-    });
-  for (const p of order) if (!groups.has(p) && !missing.some((m) => m.provider === p)) missing.push({ provider: p, instanceId: '', reason: 'no-provider' });
-  return { ok: true, source: 't3', fetchedAt: new Date(now).toISOString(), groups: out, missing };
+  return { ok: true, source: 't3', fetchedAt: new Date().toISOString(), ...usageLimits(providers(), (instanceId) => providerFor(instanceId, '')) };
 }
 
 // ---------------------------------------------------------------- plugin

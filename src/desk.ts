@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { block, mug, weld } from './shapes';
 import { toon, glow, glowMap, additive } from './materials';
-import { canvasTexture, rand, pick } from './textures';
+import { canvasTexture, dot, paintedCanvas, pick, pill, rand, screenSign, stroke } from './textures';
 import { fx, PERSON, pottedPlant, type Seat } from './office';
+import { cafeChair, cafeDesk } from './cafe';
 import type { Theme } from './themes';
 
 const INTERN_SPOTS: [number, number][] = [[0.8, 0.18], [0.62, -0.85], [-0.62, -0.85], [0, -1.4], [1.2, -1.45], [-1.2, -1.45]];
@@ -42,12 +44,12 @@ function drawTool(g: CanvasRenderingContext2D, kind: ToolKind, t: number, k: num
     for (let i = first; i < lines; i++) {
       const y = 2 + (i - first) * 3;
       const prompt = rnd(i) < 0.4;
-      g.fillStyle = prompt ? '#f6f1e7' : '#39ff88';
-      if (prompt) g.fillRect(2, y, 1, 1);
+      g.fillStyle = g.strokeStyle = prompt ? '#f6f1e7' : '#39ff88';
+      if (prompt) stroke(g, 0.45, [2, y - 0.2], [3, y + 0.5], [2, y + 1.2]);
       const len = 5 + Math.floor(rnd(i + 50) * 20);
-      const shown = i === lines - 1 ? Math.min(len, Math.floor(((t / 0.28) % 1) * len * 1.6)) : len;
-      g.fillRect(prompt ? 5 : 2, y, shown, 1);
-      if (i === lines - 1 && Math.floor(t * 6) % 2) g.fillRect((prompt ? 5 : 2) + shown + 1, y - 1, 2, 2);
+      const shown = i === lines - 1 ? Math.min(len, ((t / 0.28) % 1) * len * 1.6) : len;
+      pill(g, prompt ? 5 : 2, y, shown, 1);
+      if (i === lines - 1 && Math.floor(t * 6) % 2) g.fillRect((prompt ? 5 : 2) + shown + 0.8, y - 0.5, 1.1, 2);
     }
   } else if (kind === 'edit') {
     g.fillStyle = '#12141c';
@@ -61,41 +63,42 @@ function drawTool(g: CanvasRenderingContext2D, kind: ToolKind, t: number, k: num
         g.fillRect(0, y, W, 3);
       }
       g.fillStyle = add ? '#8dffb0' : del ? '#ff9a9a' : '#69708a';
-      g.fillRect(1, y + 1, 2, 1);
-      if (add) g.fillRect(2, y, 1, 3);
-      g.fillRect(5 + Math.floor(rnd(i + 9) * 4), y + 1, 6 + Math.floor(rnd(i + 20) * 16), 1);
+      pill(g, 1.2, y + 1.2, 1.8, 0.6);
+      if (add) pill(g, 1.8, y + 0.6, 0.6, 1.8);
+      pill(g, 5 + Math.floor(rnd(i + 9) * 4), y + 1, 6 + Math.floor(rnd(i + 20) * 16), 1);
     }
   } else if (kind === 'search') {
     g.fillStyle = '#101a2a';
     g.fillRect(0, 0, W, H);
     // magnifier
+    g.strokeStyle = '#f6f1e7';
+    stroke(g, 1.5, [8, 9], [11.4, 12.8]);
     g.fillStyle = '#f6f1e7';
-    g.fillRect(3, 3, 5, 1); g.fillRect(3, 9, 5, 1); g.fillRect(2, 4, 1, 5); g.fillRect(8, 4, 1, 5);
-    g.fillRect(9, 10, 1, 1); g.fillRect(10, 11, 1, 1); g.fillRect(11, 12, 2, 2);
+    dot(g, 5.6, 6.2, 3.7);
     g.fillStyle = '#8fd3ff';
-    g.fillRect(4, 5, 3, 3);
+    dot(g, 5.6, 6.2, 2.6);
     // the list of hits, one after the other lights up
     const hit = Math.floor(t / 0.45) % 5;
     for (let r = 0; r < 5; r++) {
       if (r === hit) {
         g.fillStyle = '#ffd36b';
-        g.fillRect(14, 1 + r * 4, 17, 3);
+        pill(g, 14, 1 + r * 4, 17, 3, 0.8);
       }
       g.fillStyle = r === hit ? '#1f2430' : '#7f9ac0';
-      g.fillRect(15, 2 + r * 4, 6 + Math.floor(rnd(r) * 9), 1);
+      pill(g, 15, 2 + r * 4, 6 + Math.floor(rnd(r) * 9), 1);
     }
   } else if (kind === 'test') {
     g.fillStyle = '#10161a';
     g.fillRect(0, 0, W, H);
     const n = Math.floor(k * 26);
-    for (let i = 0; i < n; i++) {
-      g.fillStyle = '#5ee08a';
-      g.fillRect(3 + (i % 13) * 2, 3 + Math.floor(i / 13) * 3, 1, 1);
-    }
-    g.fillStyle = '#f6f1e7';
-    g.fillRect(2, 11, 28, 1); g.fillRect(2, 16, 28, 1); g.fillRect(2, 11, 1, 6); g.fillRect(29, 11, 1, 6);
     g.fillStyle = '#5ee08a';
-    g.fillRect(4, 13, Math.round(24 * Math.min(1, k * 1.08)), 2);
+    for (let i = 0; i < n; i++) dot(g, 4 + (i % 13) * 2, 3.5 + Math.floor(i / 13) * 3, 0.65);
+    g.fillStyle = '#f6f1e7';
+    pill(g, 2, 11, 28, 6, 1.6);
+    g.fillStyle = '#10161a';
+    pill(g, 2.7, 11.7, 26.6, 4.6, 1.1);
+    g.fillStyle = '#5ee08a';
+    pill(g, 3.6, 12.6, Math.max(1, 24.8 * Math.min(1, k * 1.08)), 2.8, 0.7);
   } else {
     // a page loading in a browser
     g.fillStyle = '#eef1f4';
@@ -103,23 +106,23 @@ function drawTool(g: CanvasRenderingContext2D, kind: ToolKind, t: number, k: num
     g.fillStyle = '#3d7ad9';
     g.fillRect(0, 0, W, 4);
     g.fillStyle = '#ffffff';
-    g.fillRect(6, 1, 20, 2);
+    pill(g, 6, 1, 20, 2);
     g.fillStyle = '#9aa6b4';
     const rows = Math.min(4, Math.floor(t / 0.4) + 1);
-    for (let r = 0; r < rows; r++) g.fillRect(3, 6 + r * 3, 12 + Math.floor(rnd(r) * 14), 1);
+    for (let r = 0; r < rows; r++) pill(g, 3, 6 + r * 3, 12 + Math.floor(rnd(r) * 14), 1);
     if (rows > 2) {
       g.fillStyle = '#f2b84b';
-      g.fillRect(22, 11, 7, 6);
+      pill(g, 22, 11, 7, 6, 1);
     }
   }
 }
-const SPARK_GEO = new THREE.BoxGeometry(0.05, 0.05, 0.05);
-const SMOKE_GEO = new THREE.BoxGeometry(0.12, 0.12, 0.12);
+const SPARK_GEO = new THREE.SphereGeometry(0.028, 8, 6);
+const SMOKE_GEO = new THREE.SphereGeometry(0.07, 14, 10);
 const CONFETTI_GEO = new THREE.BoxGeometry(0.05, 0.05, 0.01);
 const CONFETTI_BIG = new THREE.BoxGeometry(0.11, 0.11, 0.03);
 
 function box(parent: THREE.Object3D, w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, shadow = true) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  const m = new THREE.Mesh(block(w, h, d), mat);
   m.position.set(x, y + h / 2, z);
   m.castShadow = shadow;
   m.receiveShadow = true;
@@ -137,32 +140,20 @@ function staticScreen(state: ScreenState, bg: string) {
   const t = screenTex((g, w, h) => {
     g.fillStyle = state === 'off' ? '#0b0c10' : bg;
     g.fillRect(0, 0, w, h);
-    if (state === 'waiting') {
-      g.fillStyle = '#ffc94a';
-      g.fillRect(14, 4, 4, 8);
-      g.fillRect(14, 14, 4, 3);
-    } else if (state === 'failed') {
-      g.fillStyle = '#ff5a4f';
-      for (let i = 0; i < 7; i++) {
-        g.fillRect(9 + i * 2, 4 + i * 2, 2, 2);
-        g.fillRect(21 - i * 2, 4 + i * 2, 2, 2);
-      }
-    } else if (state === 'completed') {
-      g.fillStyle = '#6ee08a';
-      for (let i = 0; i < 4; i++) g.fillRect(8 + i * 2, 9 + i * 2, 2, 2);
-      for (let i = 0; i < 7; i++) g.fillRect(14 + i * 2, 13 - i * 2, 2, 2);
+    if (state === 'waiting' || state === 'failed' || state === 'completed') {
+      screenSign(g, state);
     } else if (state === 'idle') {
       for (let i = 0; i < 18; i++) {
         g.fillStyle = pick(['#ffffff', '#8fd3ff', '#c39bff']);
-        g.fillRect(Math.floor(rand() * w), Math.floor(rand() * h), 1, 1);
+        dot(g, rand() * w, rand() * h, 0.4);
       }
     } else if (state === 'boot') {
       g.fillStyle = '#f6f1e7';
-      g.fillRect(12, 6, 8, 6);
+      pill(g, 12, 5.5, 8, 7, 1.6);
       g.fillStyle = bg;
-      g.fillRect(14, 8, 4, 2);
+      pill(g, 14, 7.5, 4, 3, 0.8);
       g.fillStyle = '#6ee0c0';
-      g.fillRect(8, 15, 16, 1);
+      pill(g, 8, 15, 16, 1);
     }
   });
   STATIC_SCREENS[state] = t;
@@ -174,23 +165,33 @@ function iconTexture(kind: ToolKind) {
   if (ICONS[kind]) return ICONS[kind];
   ICONS[kind] = canvasTexture(12, 12, (g) => {
     g.fillStyle = '#1f2430';
-    g.fillRect(0, 0, 12, 12);
+    pill(g, 0, 0, 12, 12, 2.6);
     g.fillStyle = '#f6f2ea';
-    g.fillRect(1, 1, 10, 10);
-    g.fillStyle = '#1f2430';
+    pill(g, 0.9, 0.9, 10.2, 10.2, 1.8);
+    g.strokeStyle = g.fillStyle = '#1f2430';
     if (kind === 'terminal') {
-      g.fillRect(3, 4, 1, 1); g.fillRect(4, 5, 1, 1); g.fillRect(3, 6, 1, 1); g.fillRect(6, 7, 3, 1);
+      stroke(g, 1.1, [3.2, 4], [5.2, 6], [3.2, 8]);
+      stroke(g, 1.1, [6.4, 8.2], [9, 8.2]);
     } else if (kind === 'search') {
-      g.fillRect(3, 3, 4, 1); g.fillRect(3, 6, 4, 1); g.fillRect(3, 3, 1, 4); g.fillRect(6, 3, 1, 4); g.fillRect(7, 7, 1, 1); g.fillRect(8, 8, 1, 1);
+      stroke(g, 1.2, [6.6, 6.6], [8.8, 8.8]);
+      dot(g, 5.2, 5.2, 2.6);
+      g.fillStyle = '#bfe3ff';
+      dot(g, 5.2, 5.2, 1.6);
     } else if (kind === 'edit') {
-      for (let i = 0; i < 5; i++) g.fillRect(3 + i, 8 - i, 2, 1);
-      g.fillStyle = '#e8556b';
-      g.fillRect(8, 3, 1, 1);
+      stroke(g, 1.7, [3.4, 8.6], [7.4, 4.6]);
+      g.strokeStyle = '#e8556b';
+      stroke(g, 1.7, [8, 4], [8.6, 3.4]);
     } else if (kind === 'web') {
-      g.fillRect(3, 3, 6, 1); g.fillRect(3, 8, 6, 1); g.fillRect(3, 3, 1, 6); g.fillRect(8, 3, 1, 6); g.fillRect(5, 3, 1, 6); g.fillRect(3, 5, 6, 1);
+      dot(g, 6, 6, 3.7);
+      g.fillStyle = '#9fd4ff';
+      dot(g, 6, 6, 2.9);
+      stroke(g, 0.6, [2.8, 6], [9.2, 6]);
+      g.beginPath();
+      g.ellipse(6, 6, 1.4, 3.2, 0, 0, Math.PI * 2);
+      g.stroke();
     } else {
-      g.fillStyle = '#2a8a5a';
-      g.fillRect(3, 6, 1, 1); g.fillRect(4, 7, 1, 1); g.fillRect(5, 6, 1, 1); g.fillRect(6, 5, 1, 1); g.fillRect(7, 4, 1, 1); g.fillRect(8, 3, 1, 1);
+      g.strokeStyle = '#2a8a5a';
+      stroke(g, 1.5, [3.2, 6.3], [5.2, 8.3], [8.8, 3.9]);
     }
   });
   return ICONS[kind];
@@ -227,7 +228,7 @@ export class Desk {
   private power = true;
   private candle?: { g: THREE.Group; flame: THREE.Mesh; halo: THREE.Mesh };
   private notes: THREE.Mesh[] = [];
-  private mug: THREE.Mesh;
+  private mug: THREE.Group;
   private plant: THREE.Group;
   private crate: THREE.Group;
   private crateItems = 0;
@@ -263,11 +264,12 @@ export class Desk {
     g.scale.setScalar(PERSON);
     scene.add(g);
 
-    box(g, 1.25, 0.05, 0.75, toon(T.top), 0, DESK_H - 0.05, 0.62);
+    if (T.kind === 'cafe') cafeDesk(g, 1.25, 0.75, DESK_H, 0.62);
+    else box(g, 1.25, 0.05, 0.75, toon(T.top), 0, DESK_H - 0.05, 0.62);
     if (T.kind === 'white') {
       box(g, 0.06, DESK_H - 0.05, 0.6, toon(T.leg), -0.55, 0, 0.62);
       box(g, 0.06, DESK_H - 0.05, 0.6, toon(T.leg), 0.55, 0, 0.62);
-    } else {
+    } else if (T.kind !== 'cafe') {
       for (const [x, z] of [[-0.58, 0.3], [0.58, 0.3], [-0.58, 0.95], [0.58, 0.95]]) box(g, 0.04, DESK_H - 0.05, 0.04, toon(T.leg), x, 0, z);
     }
     box(g, 0.25, 0.02, 0.16, toon('#2a2a30'), 0, DESK_H, 0.86);
@@ -284,7 +286,7 @@ export class Desk {
         while (x < w - 3 && rand() < 0.85) {
           const len = 1 + Math.floor(rand() * 6);
           c.fillStyle = pick(cols);
-          c.fillRect(x, y, Math.min(len, w - 2 - x), 1);
+          pill(c, x, y, Math.min(len, w - 2 - x), 0.95);
           x += len + 1;
         }
       }
@@ -319,7 +321,9 @@ export class Desk {
       g.add(n);
       this.notes.push(n);
     }
-    this.mug = box(g, 0.09, 0.11, 0.09, toon(pick(['#f4efe4', '#e8556b', '#3d5a8a', '#f2c94c', '#6ee0c0'])), 0.46, DESK_H, 0.5);
+    this.mug = mug(pick(['#f4efe4', '#e8556b', '#3d5a8a', '#f2c94c', '#6ee0c0']));
+    this.mug.position.set(0.46, DESK_H, 0.5);
+    g.add(this.mug);
     this.mug.visible = false;
     this.plant = new THREE.Group();
     this.plant.position.set(0.48, DESK_H, 0.85);
@@ -337,7 +341,8 @@ export class Desk {
 
     this.chair = new THREE.Group();
     g.add(this.chair);
-    {
+    if (T.kind === 'cafe') cafeChair(this.chair, 0.44, T.chair);
+    else {
       const c = toon(T.chair), metal = toon('#2a2a30');
       box(this.chair, 0.5, 0.05, 0.03, metal, 0, 0.02, 0);
       box(this.chair, 0.03, 0.05, 0.5, metal, 0, 0.02, 0);
@@ -377,6 +382,7 @@ export class Desk {
     g.add(this.pizza);
 
     this.sparkMat = glow(accent, 1.35);
+    for (const part of [g, this.crate, this.chair, this.phone, this.lamp, this.pizza]) weld(part);
   }
 
   setPresent(on: boolean, animate = true) {
@@ -492,14 +498,9 @@ export class Desk {
   /** The monitor shows this kind of work for a few seconds (only while the agent's code is on it). */
   showTool(kind: ToolKind, seconds = 3.5) {
     if (!this.toolTex) {
-      const c = document.createElement('canvas');
-      c.width = 32;
-      c.height = 20;
-      this.toolG = c.getContext('2d')!;
-      this.toolTex = new THREE.CanvasTexture(c);
-      this.toolTex.magFilter = this.toolTex.minFilter = THREE.NearestFilter;
-      this.toolTex.generateMipmaps = false;
-      this.toolTex.colorSpace = THREE.SRGBColorSpace;
+      const { g, tex } = paintedCanvas(32, 20);
+      this.toolG = g;
+      this.toolTex = tex;
     }
     this.tool = { kind, t: 0, dur: seconds, drawn: -1, seed: this.seat.index * 7.3 + this.t };
     this.paintTool();
@@ -723,7 +724,8 @@ export class Desk {
       p.m.rotation.x += p.spin * dt;
       p.m.rotation.y += p.spin * dt;
       const k = 1 - p.life / maxLife;
-      p.m.scale.setScalar(grow ? 1 + p.life * 1.2 : Math.max(0.01, k));
+      // puffs swell and then melt away
+      p.m.scale.setScalar(grow ? Math.max(0.01, (1 + p.life * 1.2) * Math.min(1, k * 3)) : Math.max(0.01, k));
       if (p.life > maxLife || p.m.position.y < 0) {
         this.group.remove(p.m);
         list.splice(i, 1);

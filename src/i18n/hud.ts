@@ -1,6 +1,6 @@
 import { locale, plural } from './index';
 
-/** HUD panels (clock, DJ booth, receipt, pulse, grapevine), name tags and the weather button. */
+/** HUD panels (clock, receipt, pulse, grapevine), name tags and the weather button. */
 export const S = locale({
   en: {
     // clock panel
@@ -29,20 +29,6 @@ export const S = locale({
 
     // name tags
     status: { waiting: 'waiting on you', idle: 'on break', failed: 'crashed', completed: 'done' },
-
-    // DJ booth
-    deck: 'DJ booth',
-    like: 'save',
-    seek: 'click or drag to seek',
-    prev: 'previous',
-    next: 'next',
-    showVideo: 'Show the YouTube picture (costs performance)',
-    hideVideo: 'Hide video',
-    unlockHint: 'Click anywhere to allow sound',
-    embedBlocked: "YouTube won't let this set play here",
-    openOnYouTube: 'open on YouTube ↗',
-    moreSets: 'more sets to come · YouTube',
-    noLikes: 'Nothing saved yet. Hit ♡ on a track.',
 
     // receipt
     receipt: 'Receipt · today',
@@ -86,19 +72,6 @@ export const S = locale({
     crashedDone: (crashed, done) => `${crashed} abgestürzt · ${done} fertig`,
 
     status: { waiting: 'wartet auf dich', idle: 'Pause', failed: 'abgestürzt', completed: 'fertig' },
-
-    deck: 'DJ-Pult',
-    like: 'merken',
-    seek: 'klicken oder ziehen zum Spulen',
-    prev: 'zurück',
-    next: 'weiter',
-    showVideo: 'YouTube-Bild zeigen (kostet Leistung)',
-    hideVideo: 'Video ausblenden',
-    unlockHint: 'Klick irgendwo, um Ton zu erlauben',
-    embedBlocked: 'YouTube lässt dieses Set hier nicht einbetten',
-    openOnYouTube: 'auf YouTube öffnen ↗',
-    moreSets: 'weitere Sets folgen · YouTube',
-    noLikes: 'Noch nichts gemerkt. Drück ♡ beim Track.',
 
     receipt: 'Kassenbon · heute',
     cost: 'Kosten',

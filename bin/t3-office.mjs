@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const HELP = `Pania Studio: your T3 Code threads as a pixel-art office.
+const HELP = `Pania Studio: your T3 Code threads as a Pania Land office.
 
 usage: pania-studio [options]
 

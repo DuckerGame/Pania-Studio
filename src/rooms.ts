@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { block } from './shapes';
 import { toon, glow, glowMap, glass, additive } from './materials';
-import { canvasTexture, labelTexture, rand, pick } from './textures';
+import { canvasTexture, dot, labelTexture, paintedCanvas, pick, pill, rand, signFont, stroke } from './textures';
 import { fx, pottedPlant, rugMesh, ROOM, WING, PERSON, type Spot } from './office';
 import type { NavGrid } from './nav';
+import { CAFE, cafeChair } from './cafe';
 import type { Theme } from './themes';
 import { S } from './i18n/world';
 
@@ -60,7 +62,7 @@ const GH = 2.7, DOOR_H = 2.2;
 const SERVER_Z = -4.5, MEET_Z = -0.5;
 
 function box(parent: THREE.Object3D, w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, shadow = true) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  const m = new THREE.Mesh(block(w, h, d), mat);
   m.position.set(x, y + h / 2, z);
   m.castShadow = shadow;
   m.receiveShadow = true;
@@ -73,9 +75,9 @@ const facing = (from: P, to: P) => Math.atan2(to.x - from.x, to.z - from.z);
 /** Name plate on a wall running along z, readable from the east. */
 function plate(scene: THREE.Scene, text: string, x: number, y: number, z: number, bg = '#f2e6c8', fg = '#2a2228') {
   const m = document.createElement('canvas').getContext('2d')!;
-  m.font = '8px "Silkscreen"';
+  m.font = signFont(7.4);
   const w = Math.ceil(m.measureText(text).width) + 8;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w / 40, 0.25), new THREE.MeshBasicMaterial({ map: labelTexture(text, { w, h: 10, bg, fg, size: 8 }) }));
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w / 40, 0.25), new THREE.MeshBasicMaterial({ map: labelTexture(text, { w, h: 10, bg, fg, size: 7.4 }) }));
   mesh.position.set(x, y, z);
   mesh.rotation.y = Math.PI / 2;
   scene.add(mesh);
@@ -86,7 +88,7 @@ type WallFn = (axis: 'x' | 'z', at: number, a: number, b: number, doors?: [numbe
 /** Glass partitions like the boss office: panes, mullions, a top rail, doorways with a header. */
 function glassWalls(c: Ctx): { wall: WallFn; openDoors: () => void } {
   const { scene, nav } = c;
-  const mull = toon('#2a2a30');
+  const mull = toon(c.theme.id === 'campus' ? CAFE.oakDark : '#2a2a30');
   const posts = new Set<string>();
   const doorways: [number, number, number, number][] = [];
   const wall: WallFn = (axis, at, a, b, doors = [], mat = c.glassMat) => {
@@ -150,7 +152,7 @@ function serverRoom(c: Ctx, wall: WallFn, ticks: Tick[]) {
         g.fillStyle = '#3c4049';
         g.fillRect(i * px, j * px, px, 1);
         g.fillRect(i * px, j * px, 1, px);
-        if (j > 1 && rand() < 0.2) for (let v = 3; v < px - 1; v += 2) g.fillRect(i * px + 3, j * px + v, px - 5, 1);
+        if (j > 1 && rand() < 0.2) for (let v = 3; v < px - 1; v += 2) pill(g, i * px + 3, j * px + v, px - 5, 1);
       }
     g.fillStyle = '#e8c25a';
     for (let v = 0; v < 14; v += 2) g.fillRect(0, 31 + v, 3, 1);
@@ -168,9 +170,9 @@ function serverRoom(c: Ctx, wall: WallFn, ticks: Tick[]) {
     for (let u = 0; u < U; u++) {
       const y = h - 5 - (u + 1) * 8.6;
       g.fillStyle = '#34343e';
-      g.fillRect(2, Math.round(y), w - 4, 7);
+      pill(g, 2, y, w - 4, 7, 1);
       g.fillStyle = '#1a1a20';
-      for (let v = 14; v < w - 3; v += 2) g.fillRect(v, Math.round(y) + 2, 1, 3);
+      for (let v = 14; v < w - 3; v += 2) pill(g, v, y + 1.8, 0.9, 3.4);
     }
   });
   const frontMat = toon('#ffffff', { map: front });
@@ -211,7 +213,7 @@ function serverRoom(c: Ctx, wall: WallFn, ticks: Tick[]) {
   const acX = x1 - 0.5;
   box(scene, 0.8, 1.9, 0.8, toon('#d9d4cc'), acX, 0, rz);
   box(scene, 0.66, 0.5, 0.02, toon('#8a8f9a'), acX, 0.2, rz + 0.41, false);
-  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.03, 12), toon('#2a2a32'));
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.03, 36), toon('#2a2a32'));
   ring.rotation.x = Math.PI / 2;
   ring.position.set(acX, 1.3, rz + 0.41);
   scene.add(ring);
@@ -324,11 +326,16 @@ function serverRoom(c: Ctx, wall: WallFn, ticks: Tick[]) {
   };
 }
 
-function chair(scene: THREE.Scene, x: number, z: number, rot: number, color: string) {
+function chair(scene: THREE.Scene, x: number, z: number, rot: number, color: string, cafe = false) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   g.rotation.y = rot;
   g.scale.setScalar(PERSON);
+  if (cafe) {
+    cafeChair(g, 0.36, color);
+    scene.add(g);
+    return;
+  }
   const metal = toon('#2a2a30');
   for (const [dx, dz] of [[-0.18, -0.17], [0.18, -0.17], [-0.18, 0.17], [0.18, 0.17]]) box(g, 0.04, 0.28, 0.04, metal, dx, 0, dz, false);
   box(g, 0.44, 0.06, 0.42, toon(color), 0, 0.28, 0);
@@ -346,9 +353,9 @@ function meetingRoom(c: Ctx, wall: WallFn) {
 
   const cx = 16.2, cz = -2.2;
   rugMesh(scene, cx + 0.2, cz, 4.6, 3.0, light ? '#cfdde8' : '#3a3044', light ? '#b4c7d6' : '#2c2434');
-  const wood = toon(light ? '#f4f1ea' : '#5a3d26');
+  const wood = toon(light ? CAFE.oak : '#5a3d26');
   box(scene, 2.7, 0.07, 1.0, wood, cx, 0.7, cz);
-  for (const dx of [-0.9, 0.9]) box(scene, 0.1, 0.7, 0.7, toon(light ? '#d8cfbd' : '#2a2228'), cx + dx, 0, cz);
+  for (const dx of [-0.9, 0.9]) box(scene, 0.1, 0.7, 0.7, toon(light ? CAFE.oakDark : '#2a2228'), cx + dx, 0, cz);
   nav.rect(cx - 1.35, cz - 0.5, cx + 1.35, cz + 0.5, 0.05);
   // on the table: conference phone, laptop, mugs
   box(scene, 0.26, 0.05, 0.26, toon('#2a2a30'), cx - 0.1, 0.77, cz, false);
@@ -362,32 +369,26 @@ function meetingRoom(c: Ctx, wall: WallFn) {
   const seats: Spot[] = [{ x: cx + 1.8, z: cz, rot: -Math.PI / 2 }];
   for (const dx of [-0.85, 0, 0.85]) seats.push({ x: cx + dx, z: cz - 0.93, rot: 0 });
   for (const dx of [-0.85, 0, 0.85]) seats.push({ x: cx + dx, z: cz + 0.93, rot: Math.PI });
-  for (const s of seats) chair(scene, s.x, s.z, s.rot, theme.desk.chair);
+  for (const s of seats) chair(scene, s.x, s.z, s.rot, theme.desk.chair, light);
   spots.meeting = seats;
 
   // wall screen on the partition
   const W = 1.7, Hh = 1.1, sy = 1.62;
   box(scene, 0.07, Hh + 0.12, W + 0.12, toon('#141418'), x0 + 0.07, sy - Hh / 2 - 0.06, cz);
-  const cv = document.createElement('canvas');
-  cv.width = 68;
-  cv.height = 44;
-  const tex = new THREE.CanvasTexture(cv);
-  tex.magFilter = tex.minFilter = THREE.NearestFilter;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const g = cv.getContext('2d')!;
+  const { g, tex } = paintedCanvas(68, 44, 10);
   g.fillStyle = '#101820';
   g.fillRect(0, 0, 68, 44);
   g.fillStyle = '#7dffb0';
-  g.font = '8px "Silkscreen"';
-  g.fillText(S.screenTitle, 3, 9);
+  g.font = signFont(7);
+  g.fillText(S.screenTitle, 3, 9, 62);
   g.fillStyle = '#2c3a44';
   g.fillRect(3, 12, 62, 1);
   [9, 14, 11, 19, 16, 23].forEach((v, i) => {
     g.fillStyle = i === 5 ? '#ff6b6b' : '#3ad8c0';
-    g.fillRect(4 + i * 5, 40 - v, 4, v);
+    pill(g, 4 + i * 5, 40 - v, 4, v, 1);
   });
   g.fillStyle = '#8fa0ac';
-  for (let i = 0; i < 5; i++) g.fillRect(39, 17 + i * 5, 14 + ((i * 7) % 12), 2);
+  for (let i = 0; i < 5; i++) pill(g, 39, 17 + i * 5, 14 + ((i * 7) % 12), 2);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, Hh), glowMap(tex, 1.25));
   mesh.position.set(x0 + 0.115, sy, cz);
   mesh.rotation.y = Math.PI / 2;
@@ -402,7 +403,7 @@ function meetingRoom(c: Ctx, wall: WallFn) {
   c.pointLamp(cx, 2.0, cz, theme.props.pendants === 'globe' ? '#ffd9a0' : L.lamp, L.lampIntensity > 0 ? Math.min(L.lampIntensity, 6) * 0.8 : 5, 7);
 
   // sideboard at the far end
-  box(scene, 0.5, 0.8, 1.7, toon(light ? '#f4f1ea' : '#3a3036'), x1 - 0.4, 0, cz);
+  box(scene, 0.5, 0.8, 1.7, toon(light ? CAFE.oak : '#3a3036'), x1 - 0.4, 0, cz);
   nav.rect(x1 - 0.65, cz - 0.85, x1 - 0.15, cz + 0.85, 0.05);
   pottedPlant(scene, x1 - 0.4, cz - 0.5, 0.55).position.y = 0.8;
   const carafe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.26, 0.14), glass('#7fc8ff', 0.6));
@@ -459,7 +460,7 @@ function napPods(c: Ctx, wall: WallFn) {
 function library(c: Ctx) {
   const { scene, nav, theme, spots } = c;
   const z0 = ROOM.minZ;
-  const wood = toon(theme.id === 'campus' ? '#d9c8a4' : '#5a3d26');
+  const wood = toon(theme.id === 'campus' ? CAFE.oak : '#5a3d26');
   const spines = ['#c9423b', '#2f6f73', '#f2b84b', '#3d5a6e', '#9b7fe0', '#e8e2d6', '#4f9a3c', '#d9774f', '#2a4a8a', '#e8556b'];
   const shelf = (w: number, h: number, rows: number) =>
     canvasTexture(Math.round(w * 40), Math.round(h * 40), (g, cw, ch) => {
@@ -476,9 +477,11 @@ function library(c: Ctx) {
           }
           const bw = 2 + Math.floor(rand() * 2), bh = Math.round(rh) - 4 - Math.floor(rand() * 3);
           g.fillStyle = pick(spines);
-          g.fillRect(x, base - bh, bw, bh);
+          pill(g, x, base - bh, bw, bh, 0.4);
           g.fillStyle = 'rgba(0,0,0,0.25)';
-          g.fillRect(x + bw - 1, base - bh, 1, bh);
+          g.fillRect(x + bw - 0.6, base - bh + 0.3, 0.6, bh - 0.3);
+          g.fillStyle = 'rgba(255,240,210,0.55)';
+          g.fillRect(x + 0.35, base - bh * 0.8, bw - 1.1, 0.5);
           x += bw;
         }
         g.fillStyle = '#8a6a48';
@@ -509,12 +512,12 @@ function library(c: Ctx) {
 function barTable(c: Ctx) {
   const { scene, nav, theme, spots } = c;
   const x = 11.2, z = -5.0;
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 10), toon(theme.id === 'campus' ? '#d8cfbd' : '#a9774f'));
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 30), toon(theme.id === 'campus' ? CAFE.marble : '#a9774f'));
   top.position.set(x, 1.05, z);
   top.castShadow = true;
   scene.add(top);
   box(scene, 0.08, 1.02, 0.08, toon('#2a2a30'), x, 0, z);
-  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.04, 10), toon('#2a2a30'));
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.04, 30), toon('#2a2a30'));
   foot.position.set(x, 0.02, z);
   scene.add(foot);
   box(scene, 0.1, 0.12, 0.1, toon('#e8e2d6'), x + 0.05, 1.075, z - 0.1, false);
@@ -614,7 +617,7 @@ function gong(c: Ctx, ticks: Tick[]) {
   disc.position.y = -0.72;
   disc.castShadow = true;
   swing.add(disc);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 10), toon('#a9774f'));
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 30), toon('#a9774f'));
   hub.rotation.x = Math.PI / 2;
   hub.position.y = -0.72;
   swing.add(hub);
@@ -660,7 +663,7 @@ function beacon(c: Ctx, ticks: Tick[]) {
   box(g, 0.07, 0.25, 0.07, toon('#2a2a30'), 0, 0, 0, false);
   box(g, 0.3, 0.07, 0.3, toon('#2a2a30'), 0, 0.25, 0, false);
   const lens = new THREE.MeshBasicMaterial({ color: '#5a1612' });
-  const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.3, 8), lens);
+  const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.3, 24), lens);
   dome.position.y = 0.47;
   g.add(dome);
   box(g, 0.2, 0.04, 0.2, toon('#2a2a30'), 0, 0.62, 0, false);
@@ -729,10 +732,10 @@ function petCorner(c: Ctx) {
   const bowls = { x: ex - 0.5, z: WING.maxZ + 2.75 };
   box(scene, 0.34, 0.015, 0.66, toon('#3a4a5a'), bowls.x, 0, bowls.z, false);
   for (const [dz, col] of [[-0.16, '#5ec4ff'], [0.16, '#8a5a3a']] as [number, string][]) {
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.07, 8), toon('#c0c4c8'));
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.07, 24), toon('#c0c4c8'));
     b.position.set(bowls.x, 0.05, bowls.z + dz);
     scene.add(b);
-    const fill = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.02, 8), toon(col));
+    const fill = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.02, 24), toon(col));
     fill.position.set(bowls.x, 0.085, bowls.z + dz);
     scene.add(fill);
   }
@@ -764,12 +767,22 @@ function seasons(c: Ctx, ticks: Tick[]) {
     g.fillStyle = '#e8822a';
     g.fillRect(0, 0, 9, 7);
     g.fillStyle = '#fff2a8';
-    g.fillRect(2, 1, 2, 2);
-    g.fillRect(5, 1, 2, 2);
-    g.fillRect(1, 4, 7, 1);
-    g.fillRect(2, 5, 1, 1);
-    g.fillRect(4, 5, 1, 1);
-    g.fillRect(6, 5, 1, 1);
+    for (const x of [2.8, 6.2]) {
+      g.beginPath();
+      g.moveTo(x - 1.1, 3);
+      g.lineTo(x, 1);
+      g.lineTo(x + 1.1, 3);
+      g.fill();
+    }
+    g.beginPath();
+    g.moveTo(1.2, 3.9);
+    g.quadraticCurveTo(4.5, 5.2, 7.8, 3.9);
+    g.quadraticCurveTo(6.8, 6.3, 4.5, 6.3);
+    g.quadraticCurveTo(2.2, 6.3, 1.2, 3.9);
+    g.fill();
+    g.fillStyle = '#e8822a';
+    g.fillRect(3.2, 4.3, 0.8, 0.9);
+    g.fillRect(5, 5.5, 0.8, 0.9);
   });
   const faceMat = glowMap(face, 1.5);
   const pumpkin = (x: number, y: number, z: number, s: number, lit = true) => {
@@ -801,12 +814,15 @@ function seasons(c: Ctx, ticks: Tick[]) {
 
   // winter: paper snowflakes on the windows, a snowman on the fridge
   const flakes = canvasTexture(62, 40, (g) => {
-    g.fillStyle = '#ffffff';
-    for (const [x, y, r] of [[8, 9, 3], [27, 6, 2], [47, 12, 3], [17, 27, 2], [38, 29, 3], [55, 31, 2], [31, 17, 1], [5, 34, 1]]) {
-      g.fillRect(x - r, y, 2 * r + 1, 1);
-      g.fillRect(x, y - r, 1, 2 * r + 1);
-      if (r > 1) for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let k = 1; k < r; k++) g.fillRect(x + a * k, y + b * k, 1, 1);
-    }
+    g.strokeStyle = '#ffffff';
+    for (const [x, y, r] of [[8, 9, 3], [27, 6, 2], [47, 12, 3], [17, 27, 2], [38, 29, 3], [55, 31, 2], [31, 17, 1], [5, 34, 1]])
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2 + x, at = (d: number, t: number): [number, number] => [x + Math.cos(t) * d, y + Math.sin(t) * d];
+        const size = r + 0.6;
+        stroke(g, 0.42, [x, y], at(size, a));
+        // the little branches
+        if (r > 1) stroke(g, 0.36, at(size * 0.85, a - 0.32), at(size * 0.55, a), at(size * 0.85, a + 0.32));
+      }
   });
   const flakeMat = new THREE.MeshBasicMaterial({ map: flakes, transparent: true, depthWrite: false, color: new THREE.Color(1.3, 1.35, 1.5) });
   for (const wx of c.windows) {
@@ -842,7 +858,7 @@ function seasons(c: Ctx, ticks: Tick[]) {
       bulbs.push(new THREE.Vector3(Math.cos(a) * r, y + 0.08 + (k % 2) * 0.14, Math.sin(a) * r));
     }
   });
-  const fairy = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), new THREE.MeshBasicMaterial({ color: '#ffffff' }), bulbs.length);
+  const fairy = new THREE.InstancedMesh(new THREE.SphereGeometry(0.042, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }), bulbs.length);
   const M = new THREE.Matrix4();
   bulbs.forEach((p, i) => fairy.setMatrixAt(i, M.makeTranslation(p.x, p.y, p.z)));
   tree.add(fairy);

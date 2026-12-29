@@ -1,4 +1,4 @@
-import type { PostConfig } from './pixel';
+import type { PostConfig } from './picture';
 import type { View } from './textures';
 import type { Activity } from './data';
 import { S } from './i18n/themes';
@@ -14,7 +14,7 @@ export interface Theme {
   wall: { kind: 'brick' | 'plaster' | 'livingwall'; a: string; b: string; trim: string };
   view: View;
   frame: string;
-  desk: { kind: 'wood' | 'white' | 'cubicle'; top: string; leg: string; chair: string; monitor: 'slim' | 'crt'; screenBg: string };
+  desk: { kind: 'wood' | 'white' | 'cubicle' | 'cafe'; top: string; leg: string; chair: string; monitor: 'slim' | 'crt'; screenBg: string };
   rug: boolean;
   lights: {
     sky: string;
@@ -78,9 +78,7 @@ const basePost: PostConfig = {
   vignette: 0.25,
   bloom: 0.6,
   bloomThreshold: 0.85,
-  levels: 40,
-  dither: 0.7,
-  outline: 0.42,
+  outline: 0.85,
   highlight: 0.22,
 };
 
@@ -116,8 +114,8 @@ export const THEMES: Theme[] = [
     music: { title: 'beats to ship code to', artist: 'Lofi Girl · Live', bpm: 78, source: 'YouTube', mood: 'Lo-Fi' },
     clock: { time: '22:52', weather: S.loft.weather },
     hud: {
-      font: '"Bitcount Prop Single"',
-      numFont: '"Pixelify Sans"',
+      font: '"Pania Sans"',
+      numFont: '"Pania Sans"',
       paper: 'oklch(0.27 0.05 300 / 0.92)',
       ink: 'oklch(0.95 0.03 80)',
       muted: 'oklch(0.75 0.05 300)',
@@ -135,12 +133,12 @@ export const THEMES: Theme[] = [
     label: 'Pania Studio',
     tagline: S.campus.tagline,
     bg: '#cfe6e2',
-    slab: '#e8e1d2',
-    floor: { kind: 'planks', a: '#e4c9a0', b: '#c9a87c', scale: 1 },
-    wall: { kind: 'livingwall', a: '#f3eee4', b: '#d9d2c3', trim: '#ffffff' },
-    view: 'daylightHills',
-    frame: '#f7f5ef',
-    desk: { kind: 'white', top: '#f4f1ea', leg: '#c8c4bb', chair: '#2f6f73', monitor: 'slim', screenBg: '#20262e' },
+    slab: '#cfae84',
+    floor: { kind: 'planks', a: '#e6c094', b: '#c4935f', scale: 1 },
+    wall: { kind: 'livingwall', a: '#f8edd6', b: '#d9d2c3', trim: '#8f5c36' },
+    view: 'harbour',
+    frame: '#2c62a8',
+    desk: { kind: 'cafe', top: '#d3a271', leg: '#8a5836', chair: '#2c62a8', monitor: 'slim', screenBg: '#20262e' },
     rug: true,
     lights: {
       sky: '#f2f6ff',
@@ -153,14 +151,14 @@ export const THEMES: Theme[] = [
       lampIntensity: 0,
       screenGlow: 1.1,
     },
-    post: { ...basePost, exposure: 1.0, saturation: 1.1, contrast: 1.04, vignette: 0.12, bloom: 0.4, bloomThreshold: 0.95, outline: 0.3, highlight: 0.18 },
-    props: { beanbags: true, pingpong: true, kombucha: true, neon: { text: 'ship it', color: '#ff6b6b' }, pendants: 'globe', plants: 16 },
+    post: { ...basePost, exposure: 1.0, saturation: 1.1, contrast: 1.04, vignette: 0.12, bloom: 0.4, bloomThreshold: 0.95, outline: 0.8, highlight: 0.16 },
+    props: { beanbags: true, pingpong: true, kombucha: true, neon: { text: 'Pania Cafe', color: '#ffb347' }, pendants: 'globe', plants: 16 },
     djCentral: false,
     music: { title: 'Sunday Morning Deep House', artist: 'Café de Anatolia', bpm: 118, source: 'YouTube', mood: 'Deep House' },
     clock: { time: '10:24', weather: S.campus.weather },
     hud: {
-      font: '"Bitcount Prop Single"',
-      numFont: '"Pixelify Sans"',
+      font: '"Pania Sans"',
+      numFont: '"Pania Sans"',
       paper: 'oklch(0.98 0.012 95 / 0.95)',
       ink: 'oklch(0.28 0.03 200)',
       muted: 'oklch(0.55 0.03 200)',
@@ -202,8 +200,8 @@ export const THEMES: Theme[] = [
     music: { title: 'Golden Hour Set', artist: 'Rooftop Sessions', bpm: 112, source: 'YouTube', mood: 'Nu Disco' },
     clock: { time: '18:41', weather: S.soma.weather },
     hud: {
-      font: '"Bitcount Prop Single"',
-      numFont: '"Pixelify Sans"',
+      font: '"Pania Sans"',
+      numFont: '"Pania Sans"',
       paper: 'oklch(0.24 0.02 30 / 0.92)',
       ink: 'oklch(0.95 0.03 75)',
       muted: 'oklch(0.72 0.05 50)',
@@ -241,7 +239,7 @@ export const THEMES: Theme[] = [
       screenGlow: 2.2,
     },
     fog: { color: '#12060e', density: 0.03 },
-    post: { ...basePost, exposure: 1.25, saturation: 1.25, contrast: 1.12, tint: [1.05, 0.95, 1.02], vignette: 0.7, bloom: 1.8, bloomThreshold: 0.55, levels: 28 },
+    post: { ...basePost, exposure: 1.25, saturation: 1.25, contrast: 1.12, tint: [1.05, 0.95, 1.02], vignette: 0.7, bloom: 1.8, bloomThreshold: 0.55 },
     props: { lasers: true, ledWall: true, crowdAtDj: true, plants: 2, pendants: undefined },
     djCentral: true,
     tagMode: 'quiet',
@@ -249,8 +247,8 @@ export const THEMES: Theme[] = [
     music: { title: 'Boiler Room: Berlin', artist: 'Live B2B Set', bpm: 132, source: 'YouTube', mood: 'Techno' },
     clock: { time: '01:37', weather: S.boiler.weather },
     hud: {
-      font: '"Silkscreen"',
-      numFont: '"VT323"',
+      font: '"Pania Sans"',
+      numFont: '"Pania Sans"',
       paper: 'oklch(0.1 0.01 10 / 0.88)',
       ink: 'oklch(0.94 0.01 20)',
       muted: 'oklch(0.6 0.05 15)',

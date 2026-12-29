@@ -2,13 +2,12 @@
   "name": "pania-studio",
   "version": "0.1.0",
   "private": true,
-  "description": "Pania Studio: a local, read-only pixel-art workspace for T3 Code agents.",
+  "description": "Pania Studio: a local, read-only office view for T3 Code agents.",
   "keywords": [
     "t3-code",
     "agents",
     "dashboard",
     "three.js",
-    "pixel-art",
     "ai-agents",
     "claude-code",
     "codex",
@@ -43,7 +42,7 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "assets:import": "node scripts/import-pania-assets.mjs",
+    "assets:import": "node --experimental-strip-types scripts/import-pania-assets.mjs",
     "start": "node bin/t3-office.mjs --build",
     "dev": "vite",
     "build": "npm run typecheck && vite build",
@@ -52,10 +51,8 @@
     "test": "node --experimental-strip-types --test tests/*.test.ts"
   },
   "dependencies": {
-    "@fontsource-variable/bitcount-prop-single": "^5.3.0",
-    "@fontsource/pixelify-sans": "^5.3.0",
-    "@fontsource/silkscreen": "^5.3.0",
-    "@fontsource/vt323": "^5.3.0",
+    "@fontsource-variable/noto-sans-thai": "^6.0.0",
+    "@fontsource-variable/nunito": "^6.0.1",
     "three": "^0.186.1",
     "vite": "8.3.7"
   },

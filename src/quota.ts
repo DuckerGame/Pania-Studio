@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import type { Office } from './office';
 import { resetIn, type Pool, type UsageGroup, type UsageSource } from './usage';
+import { providerLook } from './providers';
 import { localeTag } from './i18n';
 import { S } from './i18n/quota';
 
 const W = 140, H = 59;
-const ICON: Record<string, string> = { codex: '◎', claude: '✳', cursor: '◆', gemini: '✦' };
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 /** pool labels and account names come straight from T3 Code's provider caches */
@@ -48,7 +48,7 @@ export class QuotaWall {
         .filter((g) => g.pools.length)
         .map((g) => {
           const worst = g.pools.reduce((m, p) => (p.left < m.left ? p : m));
-          return `<section class="p-${g.provider}"><h4>${g.label}</h4><div class="big${worst.left < 0.25 ? ' low' : ''}">${pct(worst.left)}</div><div class="sub">${S.poolOnWall(worst.label)}</div>${g.pools
+          return `<section class="p-${g.provider}"><h4>${esc(g.label)}</h4><div class="big${worst.left < 0.25 ? ' low' : ''}">${pct(worst.left)}</div><div class="sub">${S.poolOnWall(worst.label)}</div>${g.pools
             .map((p) => `<div class="mini${p.left < 0.25 ? ' low' : ''}"><i style="width:${Math.max(4, p.left * 100)}%"></i></div>`)
             .join('')}</section>`;
         })
@@ -70,25 +70,25 @@ export class QuotaWall {
       <header>
         <span class="kicker">${S.title}</span>
         <nav class="tabs"><button data-t="all" class="${this.tab === 'all' ? 'on' : ''}">${S.all}</button>${groups
-          .map((g) => `<button data-t="${g.provider}" class="${this.tab === g.provider ? 'on' : ''}">${ICON[g.provider] ?? ''} ${g.label}</button>`)
+          .map((g) => `<button data-t="${g.id}" class="${this.tab === g.id ? 'on' : ''}"><i class="mark">${providerLook(g.id).icon}</i>${esc(g.label)}</button>`)
           .join('')}</nav>
         <span class="sp"></span><span class="live">${this.live}</span>
         <button data-a="close" title="${S.back}">✕</button>
       </header>
       <div class="groups">${groups
-        .filter((g) => this.tab === 'all' || this.tab === g.provider)
+        .filter((g) => this.tab === 'all' || this.tab === g.id)
         .map(
-          (g) => `<section class="p-${g.provider}"><h3><b>${ICON[g.provider] ?? '•'}</b>${g.label}</h3>${g.pools
+          (g) => `<section class="p-${g.provider}"><h3><b class="mark">${providerLook(g.id).icon}</b>${esc(g.label)}</h3>${g.pools
             .map((p) => {
-              const key = `${g.provider}:${p.id}`;
+              const key = `${g.id}:${p.id}`;
               const open = this.expanded.has(key);
               return `<div class="card${open ? ' open' : ''}" data-k="${key}">
                 <div class="top"><span class="lbl">${esc(p.label)}</span><span class="big${p.left < 0.25 ? ' low' : ''}">${pct(p.left)}</span></div>
-                <div class="sub">${S.left} ${trendIcon(p)} ${p.delta ? `<em>${p.delta}</em>` : ''}<span class="sp"></span>↻ ${resetIn(p.resetAt)}</div>
+                <div class="sub">${S.left} ${trendIcon(p)} ${p.delta ? `<em>${p.delta}</em>` : ''}<span class="sp"></span>${p.resetAt ? `↻ ${resetIn(p.resetAt)}` : ''}</div>
                 ${p.accounts
                   ? p.accounts.map((a) => `<div class="acct"><span>${esc(a.name)}${a.badge ? ` <u>${a.badge}</u>` : ''}</span>${cells(a.left, g.provider)}<b>${pct(a.left)}</b></div>`).join('')
                   : cells(p.left, g.provider)}
-                ${open ? `<div class="more">Reset ${when(p.resetAt)}${p.accounts ? p.accounts.map((a) => `<br>${esc(a.name)}: ${when(a.resetAt)}`).join('') : ''}</div>` : ''}
+                ${open ? `<div class="more">Reset ${p.resetAt ? when(p.resetAt) : '–'}${p.accounts ? p.accounts.map((a) => `<br>${esc(a.name)}: ${a.resetAt ? when(a.resetAt) : '–'}`).join('') : ''}</div>` : ''}
                 ${p.note ? `<p>${p.note}</p>` : ''}
               </div>`;
             })

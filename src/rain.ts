@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { FX_LAYER } from './pixel';
+import { FX_LAYER, frame } from './picture';
+import { dot, paintedCanvas } from './textures';
 import { ROOM } from './office';
 
 // back-wall window layout, mirrors buildOffice()
@@ -31,7 +32,7 @@ const vertex = /* glsl */ `
 attribute vec4 aA; // drop: x, z, phase, cycles/s   splash: window x, z, phase, cycles/s
 attribute vec4 aB; // drop: length px, alpha, 0, near   splash: seed, alpha, 1, direction
 uniform float uTime, uWind, uLen;
-uniform vec4 uGrid; // art pixel size (x, y) and left/bottom edge of the view, in view space
+uniform vec2 uGrid; // size of one stroke (x, y) in view space
 varying float vRow, vLen, vAlpha, vNear;
 
 float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
@@ -49,8 +50,8 @@ void main() {
     float rise = (${f(OUT_Z)} - aA.y) * toCam.y / max(toCam.z, 0.05);
     float fall = fract(aA.z + uTime * aA.w) * ${f(RANGE)};
     p = vec3(aA.x + uWind * fall, ${f(TOP_Y)} - rise - fall, aA.y);
-    len = max(1.0, floor(aB.x * uLen + 0.5));
-    vec2 d = (viewMatrix * vec4(uWind, -1.0, 0.0, 0.0)).xy / uGrid.xy;
+    len = max(1.0, aB.x * uLen);
+    vec2 d = (viewMatrix * vec4(uWind, -1.0, 0.0, 0.0)).xy / uGrid;
     slope = d.x / -d.y;
   } else {
     float period = 1.0 / aA.w;
@@ -65,16 +66,12 @@ void main() {
       if (life > 0.3) c = vec2(0.0);
     } else {
       if (life > 1.0) c = vec2(0.0);
-      shift = vec2(dir * floor(1.0 + life * 2.2), floor(sin(life * 3.1416) * 3.4));
+      shift = vec2(dir * (1.0 + life * 2.2), sin(life * 3.1416) * 3.4);
       vAlpha *= 1.0 - 0.5 * life;
     }
   }
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
-  // lock the head to the art-pixel grid: x on a pixel center, y on a pixel's bottom edge
-  vec2 cell = floor((mv.xy - uGrid.zw) / uGrid.xy);
-  vec2 head = uGrid.zw + (cell + vec2(0.5, 0.0) + shift) * uGrid.xy;
-  // exactly one pixel wide on every row, so the streak never shimmers between 0 and 2 px
-  mv.xy = head + vec2(c.x - slope * c.y * len, c.y * len) * uGrid.xy;
+  mv.xy += (shift + vec2(c.x - slope * c.y * len, c.y * len)) * uGrid;
   vRow = c.y;
   vLen = len;
   gl_Position = projectionMatrix * mv;
@@ -87,8 +84,8 @@ uniform float uOpacity;
 varying float vRow, vLen, vAlpha, vNear;
 
 void main() {
-  float row = floor(vRow * vLen);
-  float a = vAlpha * (row < 0.5 ? 1.0 : mix(0.72, 0.3, (row - 1.0) / max(vLen - 2.0, 1.0)));
+  // bright at the head, fading towards the tail
+  float a = vAlpha * (vLen < 1.5 ? 1.0 : mix(1.0, 0.1, vRow));
   gl_FragColor = vec4(mix(uFar, uNear, vNear), a * uOpacity);
 }
 `;
@@ -130,7 +127,7 @@ export class Rain {
       uTime: { value: 0 },
       uWind: { value: -0.2 },
       uLen: { value: 1 },
-      uGrid: { value: new THREE.Vector4(0.03, 0.03, 0, 0) },
+      uGrid: { value: new THREE.Vector2(0.03, 0.03) },
       uNear: { value: DAY_NEAR.clone() },
       uFar: { value: DAY_FAR.clone() },
       uOpacity: { value: 1 },
@@ -176,8 +173,7 @@ export class Rain {
       const w = rt ? rt.width : renderer.domElement.width;
       const h = rt ? rt.height : renderer.domElement.height;
       const dx = (cam.right - cam.left) / (2 * cam.zoom), dy = (cam.top - cam.bottom) / (2 * cam.zoom);
-      const cx = (cam.right + cam.left) / 2, cy = (cam.top + cam.bottom) / 2;
-      (this.uniforms.uGrid.value as THREE.Vector4).set((2 * dx) / w, (2 * dy) / h, cx - dx, cy - dy);
+      (this.uniforms.uGrid.value as THREE.Vector2).set((2 * dx * frame.unit) / w, (2 * dy * frame.unit) / h);
       mat.uniformsNeedUpdate = true;
     };
 
@@ -229,7 +225,7 @@ const snowVertex = /* glsl */ `
 attribute vec4 aA; // x, z, phase, cycles/s
 attribute vec4 aB; // size px, alpha, sway (world units), sway cycles per loop
 uniform float uTime, uWind;
-uniform vec4 uGrid; // art pixel size (x, y) and left/bottom edge of the view, in view space
+uniform vec2 uGrid; // size of one stroke (x, y) in view space
 varying vec2 vPx;
 varying float vSize, vAlpha;
 
@@ -241,11 +237,8 @@ void main() {
   float sway = sin(6.2832 * (aB.w * uTime / ${f(LOOP)} + aA.z * 5.0)) * aB.z;
   vec3 p = vec3(aA.x + uWind * fall + sway, ${f(TOP_Y)} - rise - fall, aA.y);
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
-  // whole art pixels only: a flake is a 1, 2 or 3 pixel square that hops from cell to cell
-  vec2 cell = floor((mv.xy - uGrid.zw) / uGrid.xy);
-  vec2 c = position.xy + vec2(0.5, 0.0);
-  mv.xy = uGrid.zw + (cell + c * aB.x) * uGrid.xy;
-  vPx = c * aB.x;
+  mv.xy += position.xy * aB.x * uGrid;
+  vPx = position.xy + vec2(0.0, -0.5);
   vSize = aB.x;
   vAlpha = aB.y;
   gl_Position = projectionMatrix * mv;
@@ -259,10 +252,8 @@ varying vec2 vPx;
 varying float vSize, vAlpha;
 
 void main() {
-  vec2 px = floor(vPx);
-  // the big ones are a plus, not a block
-  if (vSize > 2.5 && mod(px.x + px.y, 2.0) < 0.5) discard;
-  gl_FragColor = vec4(mix(uFar, uNear, step(1.5, vSize)), vAlpha * uOpacity);
+  float round = 1.0 - smoothstep(0.3, 0.5, length(vPx));
+  gl_FragColor = vec4(mix(uFar, uNear, step(1.5, vSize)), vAlpha * uOpacity * round);
 }
 `;
 
@@ -289,7 +280,7 @@ class Snowfall {
     this.uniforms = {
       uTime: { value: 0 },
       uWind: { value: -0.15 },
-      uGrid: { value: new THREE.Vector4(0.03, 0.03, 0, 0) },
+      uGrid: { value: new THREE.Vector2(0.03, 0.03) },
       uNear: { value: SNOW_DAY_NEAR.clone() },
       uFar: { value: SNOW_DAY_FAR.clone() },
       uOpacity: { value: 1 },
@@ -323,8 +314,7 @@ class Snowfall {
       const w = rt ? rt.width : renderer.domElement.width;
       const h = rt ? rt.height : renderer.domElement.height;
       const dx = (cam.right - cam.left) / (2 * cam.zoom), dy = (cam.top - cam.bottom) / (2 * cam.zoom);
-      const cx = (cam.right + cam.left) / 2, cy = (cam.top + cam.bottom) / 2;
-      (this.uniforms.uGrid.value as THREE.Vector4).set((2 * dx) / w, (2 * dy) / h, cx - dx, cy - dy);
+      (this.uniforms.uGrid.value as THREE.Vector2).set((2 * dx * frame.unit) / w, (2 * dy * frame.unit) / h);
       mat.uniformsNeedUpdate = true;
     };
     scene.add(this.flakes);
@@ -408,14 +398,9 @@ class GlassBeads {
   private rnd = mulberry(77);
 
   constructor() {
-    const c = document.createElement('canvas');
-    c.width = TW * WINDOWS.length;
-    c.height = TH;
-    this.g = c.getContext('2d')!;
-    this.tex = new THREE.CanvasTexture(c);
-    this.tex.colorSpace = THREE.SRGBColorSpace;
-    this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter;
-    this.tex.generateMipmaps = false;
+    const { g, tex } = paintedCanvas(TW * WINDOWS.length, TH, 5);
+    this.g = g;
+    this.tex = tex;
     this.mat = new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthWrite: false, fog: false });
     WINDOWS.forEach((wx, i) => {
       const geo = new THREE.PlaneGeometry(WIN_W, TOP - SILL);
@@ -517,32 +502,22 @@ class GlassBeads {
 
   private draw() {
     const g = this.g;
-    g.clearRect(0, 0, g.canvas.width, g.canvas.height);
-    const px = (x: number, y: number, c: string) => {
-      g.fillStyle = c;
-      g.fillRect(x, y, 1, 1);
-    };
+    g.clearRect(0, 0, TW * WINDOWS.length, TH);
     this.panes.forEach(({ beads, trails }, i) => {
       const ox = i * TW;
       for (const t of trails) {
         g.fillStyle = `rgba(205,220,240,${(0.32 * (1 - t.age / TRAIL_LIFE)).toFixed(3)})`;
-        g.fillRect(ox + t.x, t.y0, 1, Math.max(1, t.y1 - t.y0));
+        g.fillRect(ox + t.x + 0.15, t.y0, 0.7, Math.max(1, t.y1 - t.y0));
       }
       for (const b of beads) {
-        const x = ox + b.x, y = Math.floor(b.y);
-        if (b.r === 1) px(x, y, 'rgba(225,236,252,0.55)');
-        else if (b.r === 2) {
-          px(x, y, 'rgba(255,255,255,0.9)');
-          px(x + 1, y, 'rgba(185,205,232,0.55)');
-          px(x, y + 1, 'rgba(185,205,232,0.55)');
-          px(x + 1, y + 1, 'rgba(60,80,112,0.5)');
-        } else {
-          px(x + 1, y, 'rgba(200,218,240,0.6)');
-          px(x, y + 1, 'rgba(255,255,255,0.92)');
-          px(x + 1, y + 1, 'rgba(185,205,232,0.6)');
-          px(x + 2, y + 1, 'rgba(160,182,212,0.55)');
-          px(x + 1, y + 2, 'rgba(55,75,108,0.55)');
-        }
+        const r = b.r / 2, x = ox + b.x + r, y = b.y + r;
+        // a drop: dark below, clear in the middle, a glint at the upper left
+        g.fillStyle = 'rgba(60,80,112,0.45)';
+        dot(g, x + 0.12, y + 0.2, r * 0.9, r);
+        g.fillStyle = 'rgba(195,213,238,0.7)';
+        dot(g, x, y, r * 0.85, r * 0.92);
+        g.fillStyle = 'rgba(255,255,255,0.92)';
+        dot(g, x - r * 0.3, y - r * 0.35, r * 0.32);
       }
     });
     this.tex.needsUpdate = true;

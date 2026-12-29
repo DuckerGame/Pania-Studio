@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { block } from './shapes';
 import { toon, glow } from './materials';
-import { canvasTexture } from './textures';
+import { canvasTexture, dot, signFont, stroke } from './textures';
 import { fx, ROOM, PERSON, type Spot } from './office';
 import { steer, type P2 } from './nav';
 import { addClickable } from './interact';
@@ -32,7 +33,7 @@ const dist = (a: P2, b: P2) => Math.hypot(a.x - b.x, a.z - b.z);
 const DESK_TOP = 0.665 * PERSON;
 
 function box(parent: THREE.Object3D, w: number, h: number, d: number, color: string, x: number, y: number, z: number) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), toon(color));
+  const m = new THREE.Mesh(block(w, h, d), toon(color));
   m.position.set(x, y, z);
   m.castShadow = true;
   m.receiveShadow = true;
@@ -51,17 +52,52 @@ function hitBox(parent: THREE.Object3D, w: number, h: number, d: number, y: numb
 /** The agent who has waited for the user longest; the dog's job. One place to swap the rule. */
 const longestWaiting = (world: World): Worker | undefined => world.longestWaiting();
 
-// ---------- little pixel icons that float up: hearts, Zzz, "!" ----------
+// ---------- little icons that float up: hearts, Zzz, "!" ----------
 
-const ICONS = {
-  heart: { color: '#ff6b8f', rows: ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'] },
-  zzz: { color: '#cfe3ff', rows: ['#####', '...#.', '..#..', '.#...', '#####'] },
-  bang: { color: '#ffd23f', rows: ['##', '##', '##', '##', '..', '##'] },
-  what: { color: '#ffffff', rows: ['.###.', '#...#', '...#.', '..#..', '.....', '..#..'] },
-  note: { color: '#8fe0ff', rows: ['..####', '..#..#', '..#..#', '###.##', '###.##'] },
-  anger: { color: '#ff5a4a', rows: ['.#.#.', '##.##', '.....', '##.##', '.#.#.'] },
-  dots: { color: '#ffffff', rows: ['#.#.#'] },
-} as const;
+type Pen = (g: CanvasRenderingContext2D, w: number, h: number) => void;
+const letters = (t: string): Pen => (g, w, h) => {
+  g.font = signFont(h * 0.98, 900);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  if (g.lineWidth > 1) g.strokeText(t, w / 2, h / 2 + 0.5);
+  g.fillText(t, w / 2, h / 2 + 0.5);
+};
+/** width and height in the units of the canvas; each one is drawn twice, first as a dark rim and then in its colour */
+const ICONS: Record<'heart' | 'zzz' | 'bang' | 'what' | 'note' | 'anger' | 'dots', { color: string; w: number; h: number; draw: Pen }> = {
+  heart: {
+    color: '#ff6b8f', w: 9, h: 8,
+    draw: (g) => {
+      g.beginPath();
+      g.moveTo(4.5, 6.6);
+      g.bezierCurveTo(0.2, 3.9, 1, 1.2, 2.8, 1.2);
+      g.bezierCurveTo(3.8, 1.2, 4.4, 1.9, 4.5, 2.6);
+      g.bezierCurveTo(4.6, 1.9, 5.2, 1.2, 6.2, 1.2);
+      g.bezierCurveTo(8, 1.2, 8.8, 3.9, 4.5, 6.6);
+      if (g.lineWidth > 1) g.stroke();
+      g.fill();
+    },
+  },
+  zzz: { color: '#cfe3ff', w: 8, h: 8, draw: letters('Z') },
+  bang: { color: '#ffd23f', w: 6, h: 9, draw: letters('!') },
+  what: { color: '#ffffff', w: 8, h: 9, draw: letters('?') },
+  note: {
+    color: '#8fe0ff', w: 9, h: 8,
+    draw: (g) => {
+      const rim = g.lineWidth > 1 ? 0.6 : 0;
+      stroke(g, 0.9 + rim * 2, [3.4, 5.8], [3.4, 1.7], [7.2, 1.2], [7.2, 5.2]);
+      dot(g, 2.5, 5.9, 1.2 + rim, 1 + rim);
+      dot(g, 6.3, 5.3, 1.2 + rim, 1 + rim);
+    },
+  },
+  anger: {
+    color: '#ff5a4a', w: 8, h: 8,
+    draw: (g) => {
+      const rim = g.lineWidth > 1 ? 1.2 : 0;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) stroke(g, 0.9 + rim, [4 + sx * 0.8, 4 + sy * 2.6], [4 + sx * 0.9, 4 + sy * 0.9], [4 + sx * 2.6, 4 + sy * 0.8]);
+    },
+  },
+  dots: { color: '#ffffff', w: 9, h: 5, draw: (g) => [2, 4.5, 7].forEach((x) => dot(g, x, 2.5, g.lineWidth > 1 ? 1.4 : 0.8)) },
+};
 type Icon = keyof typeof ICONS;
 
 class Emotes {
@@ -73,15 +109,17 @@ class Emotes {
   private texture(kind: Icon) {
     let t = this.tex.get(kind);
     if (t) return t;
-    const { rows, color } = ICONS[kind];
-    const w = rows[0].length, h = rows.length;
-    t = canvasTexture(w + 2, h + 2, (g) => {
+    const { color, w, h, draw } = ICONS[kind];
+    t = canvasTexture(w, h, (g) => {
       // a dark rim first, so the icon reads on any floor
-      g.fillStyle = '#1c1622';
-      rows.forEach((row, j) => [...row].forEach((c, i) => c === '#' && g.fillRect(i, j, 3, 3)));
-      g.fillStyle = color;
-      rows.forEach((row, j) => [...row].forEach((c, i) => c === '#' && g.fillRect(i + 1, j + 1, 1, 1)));
-    });
+      g.lineJoin = 'round';
+      g.lineWidth = 1.4;
+      g.fillStyle = g.strokeStyle = '#1c1622';
+      draw(g, w, h);
+      g.lineWidth = 0.1;
+      g.fillStyle = g.strokeStyle = color;
+      draw(g, w, h);
+    }, undefined, 12);
     this.tex.set(kind, t);
     return t;
   }
@@ -90,9 +128,7 @@ class Emotes {
   emit(kind: Icon, x: number, y: number, z: number, delay = 0) {
     const map = this.texture(kind);
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, fog: false }));
-    const img = map.image as HTMLCanvasElement;
-    // one texel is about one art pixel at the default zoom
-    s.scale.set(img.width / 19, img.height / 19, 1);
+    s.scale.set(ICONS[kind].w / 19, ICONS[kind].h / 19, 1);
     s.position.set(x + (R() - 0.5) * 0.15, y, z + (R() - 0.5) * 0.15);
     s.renderOrder = 20;
     s.visible = false;
@@ -1028,7 +1064,7 @@ class Cat extends Pet {
       }),
       'pet:cat', S.catName, S.catSub, 13,
     );
-    this.laserDot = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.012, 0.09), glow('#ff2a2a', 3));
+    this.laserDot = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.012, 16), glow('#ff2a2a', 3));
     this.laserDot.visible = false;
     pets.world.scene.add(fx(this.laserDot));
     this.tree = this.buildPerches();
@@ -1435,7 +1471,7 @@ class Vacuum implements P2 {
     this.z = this.dock.z;
     this.light = (this.g.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial;
     // a face for the little robot: lid, bumper and two wheels
-    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.02, 10), toon('#4a4a56'));
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.02, 30), toon('#4a4a56'));
     lid.position.y = 0.1;
     this.g.add(lid);
     box(this.g, 0.3, 0.05, 0.05, '#c8ccd4', 0, 0.045, 0.19).castShadow = false;

@@ -14,6 +14,7 @@ shots/
 scripts/dev/
 
 # Pania Land art stays in its owning project; import local copies with npm run assets:import.
-/public/pania/
+/public/pania-people/
 
-/public/pania-current/
+# Private Pania Land artwork made for the Studio (not MIT, not published)
+art-private/

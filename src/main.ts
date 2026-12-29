@@ -1,10 +1,8 @@
 import * as THREE from 'three';
-import '@fontsource/pixelify-sans/700.css';
-import '@fontsource/silkscreen/400.css';
-import '@fontsource/vt323/400.css';
 import './style.css';
-import { PixelPipeline } from './pixel';
+import { Picture } from './picture';
 import { buildOffice } from './office';
+import { loadPeople } from './people';
 import { THEMES } from './themes';
 import { applyHudTheme, Hud, Tags } from './hud';
 import { Clock } from './time';
@@ -31,21 +29,21 @@ import { resolveSeason, type SeasonKind } from './seasons';
 import { Director, stage, type CameraRig, type XZ } from './director';
 import { clickables, hintOf, pickClickable, type Clickable } from './interact';
 import { showDemoBar } from './demobar';
+import './soft.css';
+
+/** screen pixels per unit of a team board */
+const SIGN_SCALE = 1.7;
 
 async function main() {
   const params = new URLSearchParams(location.search);
   const ZOOM = Number(params.get('zoom') ?? 11);
-  // settings come from the store; URL parameters (?theme=, ?lat=, ?px= …) win there for this page view
+  // settings come from the store; URL parameters (?theme=, ?lat= …) win there for this page view
   const theme = THEMES.find((t) => t.id === settings.get('theme')) ?? THEMES[0];
-  // art pixel size in device pixels: 3 on retina (a bit finer than before), 2 on 1x screens
-  const pixelFor = (dpr: number) => (settings.get('pixel') ? Math.max(1, Math.round(settings.get('pixel') * dpr)) : Math.max(2, Math.round(1.5 * dpr)));
 
   await Promise.all([
-    document.fonts.load('500 16px "Bitcount Prop Single"'),
-    document.fonts.load('700 16px "Bitcount Prop Single"'),
-    document.fonts.load('700 16px "Pixelify Sans"'),
-    document.fonts.load('8px "Silkscreen"'),
-    document.fonts.load('16px "VT323"'),
+    document.fonts.load('600 16px "Pania Sans"'),
+    document.fonts.load('800 16px "Pania Sans"', 'Aก'),
+    loadPeople(),
   ]);
 
   applyHudTheme(theme);
@@ -73,17 +71,17 @@ async function main() {
   const usage: UsageSource = t3 ? await T3Usage.connect() : new DemoUsage();
 
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
-  const pipe = new PixelPipeline(canvas, pixelFor(window.devicePixelRatio || 1), theme.post);
+  const pipe = new Picture(canvas, settings.get('sharpness'), theme.post);
   const office = buildOffice(theme);
-  const cycle = new DayCycle(office.scene, office.sun, office.hemi, office.viewTex, pipe, settings.get('lat'), settings.get('lon'));
+  const cycle = new DayCycle(office.scene, office.sun, office.hemi, office.viewTex, theme.view, pipe, settings.get('lat'), settings.get('lon'));
   const rain = office.viewTex ? new Rain(office.scene) : null;
   for (const m of office.lamps.mats) cycle.addLamp(m, 2.2, 0.4);
   for (const m of office.lamps.dim) cycle.addLamp(m, 0.2, 1);
 
   let hud: Hud | undefined;
-  const player = new Player(sfx, () => hud!.ytHost());
+  const player = new Player(sfx);
   const world = new World(office, theme, source, cycle, sfx, player, weather);
-  hud = new Hud(theme, sfx, clock, source, player, weather, () => menu.open());
+  hud = new Hud(sfx, clock, source, usage, !!t3, weather, () => menu.open());
   const wall = new QuotaWall(office, usage, () => focusOn(spots[0]));
   if (t3) wall.live = 'live · T3';
   const board = new BoardSource(t3 ? 'live' : 'demo');
@@ -368,8 +366,8 @@ async function main() {
     camera.bottom = -half;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    // keep team boards at exactly one texel per art pixel
-    const ppu = pipe.height / (2 * half);
+    // team boards keep their size on the screen
+    const ppu = h / (2 * half * SIGN_SCALE);
     for (const s of office.signs) {
       s.mesh.scale.set(s.texW / ppu, s.texH / ppu, 1);
       s.mesh.quaternion.copy(camera.quaternion);
@@ -378,7 +376,7 @@ async function main() {
 
   const resize = () => {
     const dpr = window.devicePixelRatio || 1;
-    pipe.pixelSize = pixelFor(dpr);
+    pipe.sharpness = settings.get('sharpness');
     pipe.setSize(window.innerWidth, window.innerHeight, dpr);
     placeCamera();
   };
@@ -586,6 +584,11 @@ async function main() {
     if (lastClick?.p && performance.now() - lastClick.t < 700) return;
     homeView();
   });
+  /** the radio has no panel of its own: its keys answer with the track */
+  const nowPlaying = () => {
+    const { title, artist, id } = player.current;
+    hud!.toast(`${player.playing ? '♪' : '❚❚'} ${title} · ${artist}${player.likes.has(id) ? ' ♥' : ''}`);
+  };
   window.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') return closeFocus();
     if (ev.key === 'p') return fly.spot ? closeFocus() : focusOn(spots[1]);
@@ -593,9 +596,16 @@ async function main() {
     if (ev.key === '[') clock.shift(-30);
     else if (ev.key === ']') clock.shift(30);
     else if (ev.key === '\\') clock.reset();
-    else if (ev.key === 'm') player.toggle();
-    else if (ev.key === 'n') player.next(1);
-    else if (ev.key === 'l') player.like();
+    else if (ev.key === 'm') {
+      player.toggle();
+      nowPlaying();
+    } else if (ev.key === 'n') {
+      player.next(1);
+      nowPlaying();
+    } else if (ev.key === 'l') {
+      player.like();
+      nowPlaying();
+    }
     else if (ev.key === 's') settings.set('sounds', !settings.get('sounds'));
     else if (ev.key === 'w') settings.set('weather', weather.nextMode());
     else if (ev.key === 'c') settings.set('director', !settings.get('director'));
@@ -607,15 +617,11 @@ async function main() {
   // settings that apply at once (language and theme reload the page instead)
   const applyVolume = () => {
     sfx.setVolume(settings.get('soundVolume'), settings.get('musicVolume'));
-    player.setVolume(settings.get('musicVolume'));
   };
   applyVolume();
   settings.on('soundVolume', applyVolume);
   settings.on('musicVolume', applyVolume);
-  settings.on('sounds', (on) => {
-    sfx.setSounds(on);
-    hud!.renderDeck();
-  });
+  settings.on('sounds', (on) => sfx.setSounds(on));
   settings.on('weather', (mode) => {
     weather.setMode(mode);
     hud!.renderWeather();
@@ -629,7 +635,7 @@ async function main() {
   settings.on('lon', moved);
   settings.on('seasons', syncSeason);
   settings.on('tags', () => tags.setMode(tagMode()));
-  settings.on('pixel', resize);
+  settings.on('sharpness', resize);
   document.body.classList.toggle('phone', phone);
   if (phone && import.meta.env.VITE_DEMO_REPO) showDemoBar(import.meta.env.VITE_DEMO_REPO);
   document.body.classList.toggle('kiosk', settings.get('kiosk'));
@@ -770,7 +776,6 @@ async function main() {
     people.length = 0;
     world.occluders(people);
     wall.update(dt, camera, w, hh, people);
-    hud!.pulse(world.beat, world.beatFrac);
 
     hudT += dt;
     if (hudT > 0.25) {

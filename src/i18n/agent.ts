@@ -1,6 +1,6 @@
 import { locale, plural } from './index';
 
-/** Texts of agentview.ts: the agent side sheet and the pixel preview on the agent's monitor. */
+/** Texts of agentview.ts: the agent side sheet and the picture on the agent's monitor. */
 export const S = locale({
   en: {
     status: { running: 'working', waiting: 'waiting on you', idle: 'on break', failed: 'crashed', completed: 'done' },
@@ -47,7 +47,7 @@ export const S = locale({
     leaving: 'heading home',
     restroom: 'in the restroom',
     out: 'out',
-    // monitor banners: the 3x5 pixel font fits 14 capital letters
+    // monitor banners: about 20 letters fit
     bannerApprove: 'APPROVE?',
     bannerWaiting: 'WAITING',
     bannerError: 'ERROR',

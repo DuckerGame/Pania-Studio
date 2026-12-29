@@ -1,3 +1,4 @@
+import { dot, pill } from './textures';
 import { githubHref, labelColor } from './safe-links';
 import { S } from './i18n/board';
 
@@ -112,14 +113,14 @@ const PAPER = { issue: ['#fff1a8', '#ffe07a', '#ffd0dc', '#d8f2c4'], pr: ['#cfe4
 
 /** The cork board as it hangs on the wall: tiny paper notes per column, no text. */
 export function paintPinboard(g: CanvasRenderingContext2D, p: BoardProject | undefined) {
-  const { width: w, height: h } = g.canvas;
+  const w = 92, h = 58;
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   g.fillStyle = '#c9a26b';
   g.fillRect(0, 0, w, h);
-  for (let i = 0; i < (w * h) / 6; i++) {
-    g.fillStyle = rnd() < 0.5 ? '#b88f58' : '#d8b47c';
-    g.fillRect(Math.floor(rnd() * w), Math.floor(rnd() * h), 1, 1);
+  for (let i = 0; i < 500; i++) {
+    g.fillStyle = rnd() < 0.5 ? '#bd9560' : '#d3af78';
+    dot(g, rnd() * w, rnd() * h, 0.3 + rnd() * 0.5);
   }
   // wooden frame
   g.fillStyle = '#6b4a2f';
@@ -157,9 +158,9 @@ export function paintPinboard(g: CanvasRenderingContext2D, p: BoardProject | und
       g.fillStyle = paper;
       g.fillRect(nx, ny + nh - 1, nw, 1);
       g.fillStyle = 'rgba(40,40,60,0.45)';
-      g.fillRect(nx + 1, ny + 2, nw - 2 - (k % 2), 1);
+      pill(g, nx + 1, ny + 2, nw - 2 - (k % 2), 0.7);
       g.fillStyle = ['#d9423b', '#3d6ad8', '#2a8a5a'][k % 3];
-      g.fillRect(nx + (nw >> 1), ny, 1, 1);
+      dot(g, nx + nw / 2, ny + 0.6, 0.65);
     });
     if (c.items.length > cap) {
       g.fillStyle = '#f6f2ea';

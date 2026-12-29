@@ -6,7 +6,7 @@ import { glow } from './materials';
 import { fx } from './office';
 import { settings } from './settings';
 import type { SourceEvent } from './source';
-import { canvasTexture } from './textures';
+import { canvasTexture, pill, signFont, stroke } from './textures';
 import type { UsageGroup } from './usage';
 import type { Worker, World } from './workers';
 import { S } from './i18n/world';
@@ -26,7 +26,7 @@ const NAP_AFTER_NIGHT = 20 * 60_000;
 const HOT = 0.8;
 /** seconds the warning light turns after a failed CI run */
 const ALARM_SECS = 20;
-const SPARK_GEO = new THREE.BoxGeometry(0.06, 0.06, 0.06);
+const SPARK_GEO = new THREE.SphereGeometry(0.033, 8, 6);
 
 type ThreadEvent = Extract<SourceEvent, { id: string }>;
 
@@ -243,7 +243,7 @@ export class Life {
     const interns = all.filter((o) => o.mode === 'seated' && !o.moving).slice(0, order.length);
     if (!interns.length) return false;
     const screen = W.office.rooms.meeting.screen;
-    const m: Meeting = { parent, members: [parent, ...interns], t: 0, dur: between(15, 25), live: false, age: 0, talkAt: 0.8, talks: 0, paintT: 0, saved: screen.g.getImageData(0, 0, 68, 44) };
+    const m: Meeting = { parent, members: [parent, ...interns], t: 0, dur: between(15, 25), live: false, age: 0, talkAt: 0.8, talks: 0, paintT: 0, saved: screen.g.getImageData(0, 0, screen.g.canvas.width, screen.g.canvas.height) };
     parent.startErrand('meeting', undefined, seats[0]);
     interns.forEach((o, i) => o.startErrand('meeting', undefined, seats[order[i]]));
     this.meeting = m;
@@ -317,10 +317,10 @@ export class Life {
     g.fillStyle = '#101820';
     g.fillRect(0, 0, 68, 44);
     g.fillStyle = '#7dffb0';
-    g.font = '8px "Silkscreen"';
+    g.font = signFont(6.4);
     g.textAlign = 'left';
     g.textBaseline = 'alphabetic';
-    g.fillText(`${S.screenPlan} ${m.parent.thread.name}`.toUpperCase().slice(0, 11), 3, 9);
+    g.fillText(`${S.screenPlan} ${m.parent.thread.name}`, 3, 9, 62);
     g.fillStyle = '#2c3a44';
     g.fillRect(3, 12, 62, 1);
     const rows = THREE.MathUtils.clamp(m.members.length + 1, 3, 5);
@@ -329,25 +329,21 @@ export class Life {
       const y = 16 + i * 6;
       const done = k > (i + 0.8) / rows, now = !done && k > (i - 0.2) / rows;
       g.fillStyle = done ? '#3ad8c0' : '#5a6a76';
-      g.fillRect(3, y, 4, 4);
+      pill(g, 3, y, 4, 4, 1.1);
       g.fillStyle = '#101820';
-      if (!done) g.fillRect(4, y + 1, 2, 2);
+      if (!done) pill(g, 3.7, y + 0.7, 2.6, 2.6, 0.7);
       g.fillStyle = done ? '#3ad8c0' : now ? '#ffd36b' : '#8fa0ac';
-      g.fillRect(10, y + 1, 16 + ((i * 11) % 14), 2);
+      pill(g, 10, y + 1, 16 + ((i * 11) % 14), 2);
       if (now) {
         // the item under discussion fills up
         const f = THREE.MathUtils.clamp((k - (i - 0.2) / rows) * rows, 0, 1);
         g.fillStyle = '#2c3a44';
-        g.fillRect(46, y + 1, 19, 2);
+        pill(g, 46, y + 1, 19, 2);
         g.fillStyle = '#ffd36b';
-        g.fillRect(46, y + 1, Math.round(19 * f), 2);
+        if (f > 0.05) pill(g, 46, y + 1, 19 * f, 2);
       } else if (done) {
-        g.fillStyle = '#3ad8c0';
-        g.fillRect(60, y + 2, 1, 1);
-        g.fillRect(61, y + 3, 1, 1);
-        g.fillRect(62, y + 2, 1, 1);
-        g.fillRect(63, y + 1, 1, 1);
-        g.fillRect(64, y, 1, 1);
+        g.strokeStyle = '#3ad8c0';
+        stroke(g, 0.9, [60, y + 2], [61.6, y + 3.6], [64.6, y + 0.4]);
       }
     }
     tex.needsUpdate = true;
@@ -378,15 +374,12 @@ export class Life {
   /** A little z drifts up from a sleeper's head. */
   zzz(at: THREE.Vector3) {
     if (this.zs.length > 16) return;
-    // an opaque little tile like the tool icons (the effects layer has no soft edges)
     this.zTex ??= canvasTexture(7, 7, (g) => {
-      g.fillStyle = '#39406a';
-      g.fillRect(0, 0, 7, 7);
-      g.fillStyle = '#ffffff';
-      g.fillRect(1, 1, 5, 1);
-      g.fillRect(1, 5, 5, 1);
-      for (let i = 0; i < 3; i++) g.fillRect(4 - i, 2 + i, 1, 1);
-    });
+      for (const [w, c] of [[2.6, '#39406a'], [1.2, '#ffffff']] as [number, string][]) {
+        g.strokeStyle = c;
+        stroke(g, w, [1.8, 1.8], [5.2, 1.8], [1.8, 5.2], [5.2, 5.2]);
+      }
+    }, undefined, 12);
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.zTex, transparent: true, depthWrite: false, depthTest: false }));
     s.position.copy(at);
     s.scale.setScalar(0.16);
@@ -464,6 +457,8 @@ export class Life {
     const W = this.world;
     const left = new Map<Provider, number>();
     for (const g of groups) {
+      // Grok or OpenCode borrow somebody else's people: those follow their own provider if it reports
+      if (g.id !== g.provider && left.has(g.provider)) continue;
       this.labels.set(g.provider, g.label);
       if (g.pools.length) left.set(g.provider, Math.min(...g.pools.map((p) => p.left)));
     }

@@ -25,8 +25,8 @@ export const LIGHT_SHOW_SETTINGS = ['off', 'soft', 'full'] as const;
 export type LightShowSetting = (typeof LIGHT_SHOW_SETTINGS)[number];
 export const TAG_SETTINGS = ['auto', 'full', 'quiet'] as const;
 export type TagSetting = (typeof TAG_SETTINGS)[number];
-/** art pixel size in CSS pixels; 0 picks one for the screen */
-export const PIXEL_SETTINGS = [0, 1, 1.5, 2, 3] as const;
+/** rendered pixels per screen pixel; 0 picks what the graphics card can keep up with */
+export const SHARPNESS_SETTINGS = [0, 0.5, 0.75, 1] as const;
 
 export interface Settings {
   /** UI language; changing it reloads the page */
@@ -62,8 +62,8 @@ export interface Settings {
   kiosk: boolean;
   /** name tags: 'auto' follows the theme */
   tags: TagSetting;
-  /** art pixel size, 0 = automatic */
-  pixel: number;
+  /** rendered pixels per screen pixel, 0 = automatic */
+  sharpness: number;
 }
 export type SettingKey = keyof Settings;
 
@@ -92,7 +92,7 @@ export const DEFAULTS: Readonly<Settings> = {
   director: false,
   kiosk: false,
   tags: 'auto',
-  pixel: 0,
+  sharpness: 0,
 };
 export const SETTING_KEYS = Object.keys(DEFAULTS) as SettingKey[];
 /** settings that only take effect after a reload; `set` reloads the page for these */
@@ -124,7 +124,7 @@ const VALID: { [K in SettingKey]: (v: unknown) => v is Settings[K] } = {
   director: bool,
   kiosk: bool,
   tags: oneOf(TAG_SETTINGS),
-  pixel: range(0, 8),
+  sharpness: range(0, 2),
 };
 
 /** URL parameter of each setting and how to read it; these win for one page view */
@@ -140,7 +140,7 @@ const URL_PARAMS: { [K in SettingKey]?: { name: string; parse: (s: string) => un
   director: { name: 'director', parse: flag },
   kiosk: { name: 'kiosk', parse: flag },
   tags: { name: 'tags', parse: (s) => s },
-  pixel: { name: 'px', parse: Number },
+  sharpness: { name: 'sharpness', parse: Number },
 };
 
 type Stored = { [K in SettingKey]?: Settings[K] };

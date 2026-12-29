@@ -1,10 +1,14 @@
 import * as THREE from 'three';
+import { block, mug as coffeeMug } from './shapes';
 import { toon } from './materials';
+import { Figure, hasPerson } from './people';
 
 export type HairStyle = 'short' | 'long' | 'bun' | 'curly' | 'bald' | 'cap' | 'ponytail' | 'mohawk';
 export type Outfit = 'hoodie' | 'blazer' | 'tee' | 'sweater';
 
 export interface Look {
+  /** a Pania Land person (people.ts) instead of the box figure below, when those models are there */
+  person?: string;
   skin: string;
   hair: string;
   hairStyle: HairStyle;
@@ -82,7 +86,7 @@ export interface Character {
 }
 
 function part(w: number, h: number, d: number, color: string, y = -h / 2) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), toon(color));
+  const m = new THREE.Mesh(block(w, h, d), toon(color));
   m.position.y = y;
   m.castShadow = true;
   m.receiveShadow = true;
@@ -251,32 +255,57 @@ export function createCharacter(look: Look, scale = 1): Character {
   const armLeft = makeArm(-1);
   const armRight = makeArm(1);
 
+  // the joints stay, the boxes go: a Pania person moves with the same joints
+  let figure: Figure | undefined;
+  if (hasPerson(look.person)) {
+    const boxes: THREE.Object3D[] = [];
+    body.traverse((o) => (o as THREE.Mesh).isMesh && boxes.push(o));
+    for (const b of boxes) b.removeFromParent();
+    figure = new Figure(
+      look.person,
+      { hips, torso, head, arms: [armLeft, armRight], legs: [legLeft, legRight], armLength: armL, shoulder: torsoH - 0.06, hipHeight: thighL + shinL },
+      look,
+    );
+    body.add(figure);
+  }
+  const [handLeft, handRight, chest] = figure ? [...figure.hands, figure.chest] : [armLeft, armRight, torso];
+
   const prop = new THREE.Group();
   prop.position.y = -armL;
-  armRight.add(prop);
+  handRight.add(prop);
   // a sticky note, one for each hand
-  const [noteL, noteR] = [armLeft, armRight].map((arm) => {
+  const [noteL, noteR] = [handLeft, handRight].map((arm) => {
     const n = part(0.17, 0.17, 0.03, '#ffe07a', -armL - 0.07);
     n.visible = false;
     arm.add(n);
     return n;
   });
 
+  /** a round part, `turn` lays it on its side */
+  const tube = (r0: number, r1: number, h: number, color: string, y: number, turn = 0) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, 20), toon(color));
+    m.position.y = y;
+    m.rotation.x = turn;
+    m.castShadow = true;
+    return m;
+  };
   const mug = new THREE.Group();
-  mug.add(part(0.1, 0.12, 0.1, '#f4efe4', 0));
-  mug.add(part(0.04, 0.06, 0.02, '#f4efe4', 0).translateX(0.07));
+  const filled = coffeeMug('#f4efe4');
+  filled.scale.setScalar(1.15);
+  filled.position.y = -0.06;
+  mug.add(filled);
   const phone = part(0.08, 0.14, 0.03, '#22202a', 0);
   const paddle = new THREE.Group();
   paddle.add(part(0.04, 0.12, 0.04, '#8a5a35', 0));
-  paddle.add(part(0.2, 0.2, 0.03, '#c9423b', 0.14));
-  const cup = part(0.08, 0.1, 0.08, '#cfe8ff', 0);
+  paddle.add(tube(0.105, 0.105, 0.026, '#c9423b', 0.14, Math.PI / 2));
+  const cup = tube(0.045, 0.036, 0.1, '#cfe8ff', 0);
   const can = new THREE.Group();
-  can.add(part(0.14, 0.14, 0.2, '#3d8a6e', 0));
+  can.add(tube(0.075, 0.085, 0.15, '#3d8a6e', 0));
   can.add(part(0.03, 0.03, 0.16, '#3d8a6e', 0.04).translateZ(0.16));
 
   const umbrella = new THREE.Group();
   umbrella.add(part(0.03, 0.6, 0.03, '#2a2a30', -0.3));
-  umbrella.add(part(0.12, 0.4, 0.12, ['#2f6f73', '#c9423b', '#2a2a30', '#f2c94c'][Math.floor(Math.random() * 4)], -0.36));
+  umbrella.add(tube(0.065, 0.02, 0.4, ['#2f6f73', '#c9423b', '#2a2a30', '#f2c94c'][Math.floor(Math.random() * 4)], -0.36));
   umbrella.add(part(0.05, 0.07, 0.05, '#6b4a2f', 0));
   umbrella.visible = false;
 
@@ -285,7 +314,7 @@ export function createCharacter(look: Look, scale = 1): Character {
   book.add(part(0.27, 0.02, 0.2, '#f6f2ea', 0.02));
   const mallet = new THREE.Group();
   mallet.add(part(0.04, 0.5, 0.04, '#c9a26b', -0.2));
-  mallet.add(part(0.14, 0.14, 0.14, '#c9423b', -0.5));
+  mallet.add(tube(0.075, 0.075, 0.15, '#c9423b', -0.5, Math.PI / 2));
 
   const props = { mug, phone, paddle, cup, can, umbrella, book, mallet };
 
@@ -295,21 +324,21 @@ export function createCharacter(look: Look, scale = 1): Character {
   crate.add(part(0.08, 0.1, 0.08, '#e8556b', 0.31).translateX(-0.12));
   crate.position.set(0, torsoH * 0.35, torsoD / 2 + 0.24);
   crate.visible = false;
-  torso.add(crate);
+  chest.add(crate);
 
   // a stack of paper carried in both arms
   const papers = new THREE.Group();
   for (let i = 0; i < 6; i++) papers.add(part(0.26, 0.045, 0.32, i % 2 ? '#f6f2ea' : '#dcd5c6', 0.045 * i + 0.02).translateX(i % 2 ? 0.012 : -0.012));
   papers.position.set(0, torsoH * 0.32, torsoD / 2 + 0.22);
   papers.visible = false;
-  torso.add(papers);
+  chest.add(papers);
 
   const backpack = new THREE.Group();
   backpack.add(part(0.32, 0.34, 0.14, look.shirtTrim, torsoH * 0.5 + 0.17));
   backpack.add(part(0.24, 0.1, 0.04, look.pants, torsoH * 0.3 + 0.05).translateZ(-0.08));
   backpack.position.z = -torsoD / 2 - 0.07;
   backpack.visible = false;
-  torso.add(backpack);
+  chest.add(backpack);
   for (const p of Object.values(props)) {
     p.visible = false;
     prop.add(p);

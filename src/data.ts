@@ -1,3 +1,4 @@
+import { LEAD } from './positions';
 import { S } from './i18n/demo';
 
 export type Provider = 'claude' | 'codex' | 'cursor' | 'gemini';
@@ -37,7 +38,7 @@ export const TEAMS = [
 ];
 
 export const BOSS = {
-  name: 'Oskar',
+  name: LEAD,
   title: 'Orchestrator',
   provider: 'claude' as Provider,
   model: 'opus 5.5',

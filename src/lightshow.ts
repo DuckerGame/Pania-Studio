@@ -6,6 +6,8 @@ import type { Sfx } from './audio';
 import { Fog } from './fog';
 import { settings, type LightShowSetting } from './settings';
 import { cue } from './director';
+import { frame } from './picture';
+import { canvasTexture } from './textures';
 
 /** Section kinds from scripts/analyze-set.mjs: groove, breakdown, build-up, drop. */
 type Kind = 'g' | 'b' | 'u' | 'd';
@@ -166,7 +168,18 @@ const SPECKS = 150;
 const FOG_SEGS = 2400;
 /** people come running at most this often when the trigger is only a surge of energy (drops always count) */
 const RUSH_GAP = 45;
-const TILE_X = 6, TILE_Z = 3, TILE_PX = 4;
+/** a soft round spot of light */
+let spot: THREE.Texture | undefined;
+const spotTexture = () =>
+  (spot ??= canvasTexture(8, 8, (g) => {
+    const fade = g.createRadialGradient(4, 4, 0, 4, 4, 4);
+    fade.addColorStop(0.3, '#ffffff');
+    fade.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = fade;
+    g.fillRect(0, 0, 8, 8);
+  }));
+
+const TILE_X = 6, TILE_Z = 3, TILE_PX = 16;
 
 /**
  * Sound-reactive club lighting for the DJ corner. For YouTube sets it follows an offline analysis
@@ -333,6 +346,7 @@ export class LightShow {
     this.group.add(e0);
     this.emitterLens.push(lens0);
 
+    const shift = { value: new THREE.Vector2() };
     const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
     this.laserGeo.setAttribute('position', new THREE.BufferAttribute(this.laserPos, 3).setUsage(THREE.DynamicDrawUsage));
     this.laserGeo.setAttribute('color', new THREE.BufferAttribute(this.laserCols, 3).setUsage(THREE.DynamicDrawUsage));
@@ -341,6 +355,25 @@ export class LightShow {
     lines.frustumCulled = false;
     lines.renderOrder = 5;
     this.group.add(fx(lines));
+    // lines are always one pixel wide, so a beam is three of them side by side
+    for (const [x, y] of [[1, 0], [0, 1]]) {
+      const side = mat.clone();
+      side.onBeforeCompile = (sh) => {
+        sh.uniforms.shift = shift;
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform vec2 shift;')
+          .replace('#include <project_vertex>', `#include <project_vertex>\ngl_Position.xy += shift * vec2(${x}.0, ${y}.0) * gl_Position.w;`);
+      };
+      side.customProgramCacheKey = () => `beam ${x} ${y}`;
+      const beside = new THREE.LineSegments(this.laserGeo, side);
+      beside.frustumCulled = false;
+      beside.renderOrder = 5;
+      beside.onBeforeRender = (r) => {
+        const rt = r.getRenderTarget();
+        if (rt) shift.value.set(2 / rt.width, 2 / rt.height);
+      };
+      this.group.add(fx(beside));
+    }
     this.fogGeo.setAttribute('position', new THREE.BufferAttribute(this.fogPos, 3).setUsage(THREE.DynamicDrawUsage));
     this.fogGeo.setAttribute('color', new THREE.BufferAttribute(this.fogCols, 3).setUsage(THREE.DynamicDrawUsage));
     this.fogGeo.setDrawRange(0, 0);
@@ -349,12 +382,13 @@ export class LightShow {
     haze.renderOrder = 5;
     this.group.add(fx(haze));
 
-    const dmat = new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const dmat = new THREE.PointsMaterial({ size: 2, map: spotTexture(), sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
     this.dotGeo.setAttribute('position', new THREE.BufferAttribute(this.dotPos, 3).setUsage(THREE.DynamicDrawUsage));
     this.dotGeo.setAttribute('color', new THREE.BufferAttribute(this.dotCols, 3).setUsage(THREE.DynamicDrawUsage));
     this.dotGeo.setDrawRange(0, 0);
     const dots = new THREE.Points(this.dotGeo, dmat);
     dots.frustumCulled = false;
+    dots.onBeforeRender = () => (dmat.size = 2.4 * frame.unit);
     this.group.add(fx(dots));
   }
 
@@ -439,8 +473,10 @@ export class LightShow {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setDrawRange(0, 0);
-    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    const pmat = new THREE.PointsMaterial({ size: 2, map: spotTexture(), sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const pts = new THREE.Points(geo, pmat);
     pts.frustumCulled = false;
+    pts.onBeforeRender = () => (pmat.size = 2.4 * frame.unit);
     this.group.add(fx(pts));
     return { dirs, geo, pos, col, tw };
   }
@@ -449,7 +485,7 @@ export class LightShow {
     const w = TILE_X * TILE_PX, h = TILE_Z * TILE_PX;
     const data = new Uint8Array(w * h * 4);
     const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
-    tex.magFilter = tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = tex.minFilter = THREE.LinearFilter;
     tex.generateMipmaps = false;
     tex.needsUpdate = true;
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, color: new THREE.Color(1.6, 1.6, 1.6) });
@@ -1201,7 +1237,7 @@ export class LightShow {
     for (let py = 0; py < TILE_Z * TILE_PX; py++)
       for (let px = 0; px < W; px++) {
         const o = (py * W + px) * 4;
-        const gap = px % TILE_PX === 0 || py % TILE_PX === 0;
+        const gap = px % TILE_PX < 2 || py % TILE_PX < 2;
         const tx = Math.floor(px / TILE_PX), tz = Math.floor(py / TILE_PX);
         const v = gap ? 0 : T.level[tz * TILE_X + tx];
         const c = this.wash[(tx + tz + Math.floor(B / 4)) % 3];

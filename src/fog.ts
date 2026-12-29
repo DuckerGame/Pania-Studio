@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FX_LAYER } from './pixel';
+import { FX_LAYER } from './picture';
 import { ROOM } from './office';
 
 const PUFFS = 150;
@@ -9,14 +9,14 @@ const CELL = 0.6, GX = 30, GZ = 16;
 const vertex = /* glsl */ `
 attribute float aSize, aAlpha, aSeed;
 attribute vec3 aColor;
-uniform float uPx; // art pixels per world unit
+uniform float uPx; // rendered pixels per world unit
 varying float vSize, vAlpha, vSeed;
 varying vec3 vColor;
 
 void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mv;
-  vSize = max(2.0, floor(aSize * uPx));
+  vSize = max(2.0, aSize * uPx);
   gl_PointSize = vSize;
   vAlpha = aAlpha;
   vSeed = aSeed;
@@ -29,18 +29,13 @@ uniform float uVeil;
 varying float vSize, vAlpha, vSeed;
 varying vec3 vColor;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + vSeed * 37.1) * 43758.5453); }
-
 void main() {
-  // every fragment is one art pixel: a lumpy, slightly flat blob in three flat tones with a chewed rim
-  vec2 p = floor(gl_PointCoord * vSize);
-  vec2 c = (p + 0.5) / vSize - 0.5;
+  // a lumpy, slightly flat puff in three soft tones
+  vec2 c = gl_PointCoord - 0.5;
   float lump = 0.12 * sin(atan(c.y, c.x) * 3.0 + vSeed * 6.283) + 0.06 * sin(atan(c.y, c.x) * 7.0 + vSeed * 17.0);
   float r = length(c * vec2(1.0, 1.3)) * 2.0 + lump;
   if (r > 1.0) discard;
-  float n = hash(p);
-  if (r > 0.78 && n < 0.45) discard;
-  float a = (r < 0.45 ? 1.0 : r < 0.78 ? 0.62 : 0.34) * vAlpha;
+  float a = (0.34 * (1.0 - smoothstep(0.78, 1.0, r)) + 0.28 * (1.0 - smoothstep(0.62, 0.82, r)) + 0.38 * (1.0 - smoothstep(0.3, 0.55, r))) * vAlpha;
   // premultiplied: mostly light added to the picture, with a thin veil over what is behind
   gl_FragColor = vec4(vColor * a, a * uVeil);
 }
@@ -57,7 +52,7 @@ interface Puff {
 }
 
 /**
- * The fog machine's cloud: pixel puffs that shoot out of the nozzle, slow down, spread over the dance floor
+ * The fog machine's cloud: puffs that shoot out of the nozzle, slow down, spread over the dance floor
  * and thin out over 10 to 20 seconds. Whoever lights the room colours the puffs through `shade`.
  */
 export class Fog {

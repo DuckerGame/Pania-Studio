@@ -17,6 +17,9 @@ import type { Weather } from './weather';
 import { S } from './i18n/world';
 import { settings } from './settings';
 import { Life } from './life';
+import { LEAD } from './positions';
+import { hasPerson } from './people';
+import { castFor, DJ, HAIR_COLORS, SKIN_TONES } from './cast';
 import { addClickable } from './interact';
 import type { ToolKind } from './desk';
 import type { UsageGroup } from './usage';
@@ -38,13 +41,18 @@ function hash(s: string) {
 }
 
 function lookFor(t: Thread): Look {
-  const h = hash(t.name + t.provider);
+  // by id: the name is a position and can change with the work
+  const h = hash(t.id + t.provider);
+  const cast = castFor(t.provider, !!t.parentId, h);
+  // without the private models the box people keep their own palette
+  const person = hasPerson(cast) ? cast : undefined;
   const p = PROVIDERS[t.provider];
   const m = t.model;
   const outfit: Outfit = m.startsWith('opus') ? 'blazer' : m === 'sonnet' || m === 'gpt-5' ? 'hoodie' : m === 'composer' ? 'sweater' : 'tee';
   return {
-    skin: SKIN[h % SKIN.length],
-    hair: HAIR[(h >>> 3) % HAIR.length],
+    person,
+    skin: person ? SKIN_TONES[h % SKIN_TONES.length] : SKIN[h % SKIN.length],
+    hair: person ? HAIR_COLORS[(h >>> 3) % HAIR_COLORS.length] : HAIR[(h >>> 3) % HAIR.length],
     hairStyle: HAIRSTYLES[(h >>> 7) % HAIRSTYLES.length],
     shirt: p.shirts[(h >>> 11) % p.shirts.length],
     shirtTrim: p.trims[(h >>> 13) % p.trims.length],
@@ -1046,7 +1054,7 @@ export class World {
     source.subscribe((e) => this.onEvent(e));
     weather.onBolt = (near) => sfx.thunder(near);
     this.dj = createCharacter(
-      { skin: SKIN[2], hair: '#1c1c24', hairStyle: 'cap', shirt: '#1a1a1e', shirtTrim: '#ff3a8c', pants: '#26303a', shoes: '#f2efe8', outfit: 'tee', glasses: false, headphones: '#f2efe8' },
+      { person: DJ, skin: SKIN[2], hair: '#1c1c24', hairStyle: 'cap', shirt: '#1a1a1e', shirtTrim: '#ff3a8c', pants: '#26303a', shoes: '#f2efe8', outfit: 'tee', glasses: false, headphones: '#f2efe8' },
       PERSON,
     );
     this.dj.root.position.set(3.9, 0, -8.68);
@@ -1533,7 +1541,7 @@ export class World {
     const team = chief ? [...this.workers.values()].filter((w) => w.thread.managerId === chief.id).length : 0;
     list.push({
       id: chief?.id ?? 'boss',
-      name: chief ? chief.title.slice(0, 18) : 'Oskar',
+      name: LEAD,
       sub: chief ? `Orchestrator · ${chief.model}` : 'Orchestrator · opus',
       status: chief && chief.status === 'waiting' ? 'waiting' : 'boss',
       doing: chief ? (chief.status === 'waiting' ? S.bossWaiting : team ? S.bossSteers(team) : '') : interns ? S.internsOut(interns) : '',

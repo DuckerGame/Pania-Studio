@@ -60,7 +60,7 @@ export function pct(frac: number, digits = 0) {
   return frac.toLocaleString(localeTag, { style: 'percent', minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
-/** wall-clock time "14:05"; both languages use the 24 h clock, the office clock is a pixel display */
+/** wall-clock time "14:05"; both languages use the 24 h clock */
 export function hhmm(d: Date) {
   return d.toLocaleTimeString(localeTag, { hour: '2-digit', minute: '2-digit', hour12: false });
 }

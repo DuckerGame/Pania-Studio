@@ -6,31 +6,24 @@ import type { AgentSource, Thread, TranscriptItem } from './source';
 import type { World, Worker } from './workers';
 import { date, num, usd } from './i18n';
 import { S } from './i18n/agent';
+import { positionTitle } from './positions';
+import { dot, paintedCanvas, pill, signFont } from './textures';
 import './thread.css';
 
-/** 3x5 pixel glyphs, rows top to bottom, 3 bits each */
-const GLYPHS: Record<string, number[]> = {
-  A: [2, 5, 7, 5, 5], B: [6, 5, 6, 5, 6], C: [3, 4, 4, 4, 3], D: [6, 5, 5, 5, 6], E: [7, 4, 6, 4, 7], F: [7, 4, 6, 4, 4],
-  G: [3, 4, 5, 5, 3], H: [5, 5, 7, 5, 5], I: [7, 2, 2, 2, 7], J: [1, 1, 1, 5, 2], K: [5, 5, 6, 5, 5], L: [4, 4, 4, 4, 7],
-  M: [5, 7, 7, 5, 5], N: [6, 5, 5, 5, 5], O: [2, 5, 5, 5, 2], P: [6, 5, 6, 4, 4], Q: [2, 5, 5, 6, 3], R: [6, 5, 6, 5, 5],
-  S: [3, 4, 2, 1, 6], T: [7, 2, 2, 2, 2], U: [5, 5, 5, 5, 7], V: [5, 5, 5, 5, 2], W: [5, 5, 7, 7, 5], X: [5, 5, 2, 5, 5],
-  Y: [5, 5, 2, 2, 2], Z: [7, 1, 2, 4, 7], '0': [7, 5, 5, 5, 7], '1': [2, 6, 2, 2, 7], '2': [6, 1, 2, 4, 7], '3': [6, 1, 2, 1, 6],
-  '4': [5, 5, 7, 1, 1], '5': [7, 4, 6, 1, 6], '6': [3, 4, 7, 5, 7], '7': [7, 1, 2, 2, 2], '8': [7, 5, 7, 5, 7], '9': [7, 5, 7, 1, 6],
-  '.': [0, 0, 0, 0, 2], ',': [0, 0, 0, 2, 4], ':': [0, 2, 0, 2, 0], '-': [0, 0, 7, 0, 0], '+': [0, 2, 7, 2, 0], '/': [1, 1, 2, 4, 4],
-  '?': [6, 1, 2, 0, 2], '!': [2, 2, 2, 0, 2], '#': [5, 7, 5, 7, 5], '%': [5, 1, 2, 4, 5], '>': [4, 2, 1, 2, 4], '<': [1, 2, 4, 2, 1],
-  '(': [1, 2, 2, 2, 1], ')': [4, 2, 2, 2, 4], '_': [0, 0, 0, 0, 7], '"': [5, 5, 0, 0, 0], "'": [2, 2, 0, 0, 0], '=': [0, 7, 0, 7, 0],
-  '*': [0, 5, 2, 5, 0], '@': [7, 5, 7, 4, 7], '$': [3, 6, 2, 3, 6], '&': [2, 5, 2, 5, 3], '[': [3, 2, 2, 2, 3], ']': [6, 2, 2, 2, 6],
-};
-const fold = (s: string) => s.toUpperCase().replace(/Ä/g, 'A').replace(/Ö/g, 'O').replace(/Ü/g, 'U').replace(/ß/g, 'SS').replace(/[·…]/g, '.');
+/** The size of the picture on the monitor, in the units `paint` draws with. */
+const SCREEN_W = 64, SCREEN_H = 36;
 
-function text(g: CanvasRenderingContext2D, s: string, x: number, y: number, max = 99) {
-  let cx = x;
-  for (const ch of fold(s).slice(0, max)) {
-    const gl = GLYPHS[ch];
-    if (gl) for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) if (gl[r] & (4 >> c)) g.fillRect(cx + c, y + r, 1, 1);
-    cx += 4;
-  }
-  return cx;
+/** `max` letters of `s` in a line five units high that is never wider than `room`; returns where it ends */
+function text(g: CanvasRenderingContext2D, s: string, x: number, y: number, room: number, max = 99) {
+  g.font = signFont(4.6, 700);
+  g.textAlign = 'left';
+  g.textBaseline = 'alphabetic';
+  let line = s;
+  while (line.length > 1 && g.measureText(line).width > room) line = line.slice(0, -1);
+  if (line !== s) line = `${line.slice(0, -1)}…`;
+  line = line.slice(0, max);
+  g.fillText(line, x, y + 4.2);
+  return x + g.measureText(line).width;
 }
 
 const ACCENT: Record<string, string> = { claude: '#d9774f', codex: '#10a37f', cursor: '#5b63d6', gemini: '#3f86e0' };
@@ -83,7 +76,6 @@ const STICK_PX = 28;
 export class AgentInspector {
   private log = new Map<string, LogLine[]>();
   private since = new Map<string, number>();
-  private canvas = document.createElement('canvas');
   private g: CanvasRenderingContext2D;
   readonly tex: THREE.CanvasTexture;
   private paintT = 0;
@@ -97,12 +89,9 @@ export class AgentInspector {
   private convos = new Map<string, Convo>();
 
   constructor(private source: AgentSource, private world: World, private now: () => Date) {
-    this.canvas.width = 64;
-    this.canvas.height = 36;
-    this.g = this.canvas.getContext('2d')!;
-    this.tex = new THREE.CanvasTexture(this.canvas);
-    this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter;
-    this.tex.colorSpace = THREE.SRGBColorSpace;
+    const screen = paintedCanvas(SCREEN_W, SCREEN_H, 12);
+    this.g = screen.g;
+    this.tex = screen.tex;
     for (const t of source.threads()) {
       this.since.set(t.id, performance.now());
       this.push(t.id, 'start', t.title);
@@ -232,7 +221,7 @@ export class AgentInspector {
       'top',
       `<header>
         <span class="av">${esc(t.name.slice(0, 2).toUpperCase())}</span>
-        <span class="who"><b>${esc(t.name)}</b><small>${esc(live.providerLabel ?? p.label)} · ${esc(t.model)}${t.parentId ? ` · ${S.subagent}` : isBoss ? ` · ${S.boss}` : ''}</small></span>
+        <span class="who"><b title="${esc(positionTitle(t.name))}">${esc(t.name)}</b><small>${esc(live.providerLabel ?? p.label)} · ${esc(t.model)}${t.parentId ? ` · ${S.subagent}` : isBoss ? ` · ${S.boss}` : ''}</small></span>
         <span class="sp"></span>
         <button data-a="close" title="${S.back}">✕</button>
       </header>
@@ -378,19 +367,19 @@ export class AgentInspector {
     const g = this.g;
     const blink = Math.floor(performance.now() / 400) % 2 === 0;
     g.fillStyle = '#121419';
-    g.fillRect(0, 0, 64, 36);
+    g.fillRect(0, 0, SCREEN_W, SCREEN_H);
     // title bar
     g.fillStyle = ACCENT[t.provider];
     g.fillRect(0, 0, 64, 7);
     g.fillStyle = '#ffffff';
-    text(g, t.name, 2, 1, 9);
+    text(g, t.name, 2, 1, 54);
     g.fillStyle = t.status === 'running' ? '#7dffb0' : t.status === 'waiting' ? '#ffd36b' : t.status === 'failed' ? '#ff6b6b' : '#c8c8d0';
-    g.fillRect(59, 2, 3, 3);
+    dot(g, 60.4, 3.5, 1.5);
     // the task as the first user message, right aligned like a chat bubble
     g.fillStyle = '#2a2f3a';
-    g.fillRect(14, 9, 49, 7);
+    pill(g, 14, 9, 49, 7, 2);
     g.fillStyle = '#d8dce6';
-    text(g, t.title, 16, 10, 11);
+    text(g, t.title, 16, 10, 45);
     // recent tool calls, newest typed out
     const lines = (this.log.get(id) ?? []).filter((l) => l.kind !== 'start').slice(-3);
     const top = lines.length ? lines[lines.length - 1].text + lines.length : '';
@@ -401,31 +390,31 @@ export class AgentInspector {
     lines.forEach((l, i) => {
       const y = 18 + i * 6;
       g.fillStyle = l.kind in TOOL_COLOR ? TOOL_COLOR[l.kind as ToolKind] : l.kind === 'status' ? '#ffd36b' : '#8a8f9c';
-      g.fillRect(1, y + 1, 3, 3);
+      dot(g, 2.6, y + 2.6, 1.3);
       g.fillStyle = '#aab0bd';
       const last = i === lines.length - 1;
-      const end = text(g, l.text, 6, y, last ? Math.floor(this.reveal) : 14);
+      const end = text(g, l.text, 6, y, 54, last ? Math.floor(this.reveal) : 99);
       if (last && t.status === 'running' && blink) {
         g.fillStyle = '#f2efe8';
-        g.fillRect(Math.min(end, 61), y, 2, 5);
+        g.fillRect(Math.min(end + 0.6, 61), y + 0.5, 1.2, 4.4);
       }
     });
     if (t.status === 'waiting') {
       g.fillStyle = '#ffd36b';
-      g.fillRect(2, 29, 60, 6);
+      pill(g, 2, 29, 60, 6, 1.6);
       g.fillStyle = '#1d1c22';
-      text(g, blink ? S.bannerApprove : S.bannerWaiting, 4, 30);
+      text(g, blink ? S.bannerApprove : S.bannerWaiting, 4, 29.6, 56);
     } else if (t.status === 'failed') {
       g.fillStyle = '#d9423b';
-      g.fillRect(2, 29, 60, 6);
+      pill(g, 2, 29, 60, 6, 1.6);
       g.fillStyle = '#ffffff';
-      text(g, S.bannerError, 4, 30);
+      text(g, S.bannerError, 4, 29.6, 56);
     } else {
       // context gauge
       g.fillStyle = '#2a2f3a';
-      g.fillRect(2, 34, 60, 1);
+      pill(g, 2, 34, 60, 1);
       g.fillStyle = t.context > 80 ? '#ff8a65' : ACCENT[t.provider];
-      g.fillRect(2, 34, Math.round((60 * Math.min(100, t.context)) / 100), 1);
+      pill(g, 2, 34, (60 * Math.min(100, t.context)) / 100, 1);
     }
     this.tex.needsUpdate = true;
   }

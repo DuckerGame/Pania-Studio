@@ -1,8 +1,10 @@
 import type { ToolKind } from './desk';
 import type { Provider, Status } from './data';
-import { INTERNS, NAMES, type AgentSource, type SourceEvent, type Thread, type TranscriptItem } from './source';
+import { type AgentSource, type SourceEvent, type Thread, type TranscriptItem } from './source';
+import { assistantName, LEAD, positionName } from './positions';
 import type { Account, Pool, UsageGroup, UsageSource } from './usage';
 import { S } from './i18n/t3';
+import { S as USAGE } from './i18n/usage';
 
 /** A live thread from the local T3 Code app (via the dev server's /api/t3 bridge). */
 export interface T3Thread extends Thread {
@@ -72,8 +74,6 @@ function reasonText(code: string, detail = '') {
   if (code === 'not-running') return S.notRunning(detail);
   if (code === 'no-runtime') return S.noRuntime;
   if (code === 'read-failed') return S.readFailed(detail);
-  if (code === 'no-data') return S.noQuotaData;
-  if (code === 'no-provider') return S.noProvider;
   return detail || code;
 }
 
@@ -416,17 +416,12 @@ export class T3Source implements AgentSource {
     return chosen;
   }
 
-  private nameFor(w: WireThread) {
-    const used = new Set(this.list.filter((t) => !t.settled).map((t) => t.name));
-    const pool = w.parentId ? INTERNS : NAMES[w.provider] ?? NAMES.cursor;
-    const start = hash(w.id) % pool.length;
-    for (let i = 0; i < pool.length; i++) {
-      const n = pool[(start + i) % pool.length];
-      if (!used.has(n)) return n;
-    }
-    let k = 2;
-    while (used.has(`${pool[start]} ${k}`)) k++;
-    return `${pool[start]} ${k}`;
+  /** the position in the office; it only changes when the thread turns to other work */
+  private nameFor(w: WireThread, name?: string) {
+    const here = this.list.filter((t) => !t.settled && t.id !== w.id);
+    const used = new Set(here.map((t) => t.name));
+    if (w.parentId) return assistantName(here.find((t) => t.id === w.parentId)?.name, used, name);
+    return positionName(w.title, projectName(w.project), used, name);
   }
 
   private create(w: WireThread): T3Thread {
@@ -467,10 +462,10 @@ export class T3Source implements AgentSource {
       this.chief = null;
       return;
     }
-    if (this.chief?.id !== w.id) this.chief = { ...this.create(w), name: w.title };
+    if (this.chief?.id !== w.id) this.chief = { ...this.create(w), name: LEAD };
     const c = this.chief;
     Object.assign(c, {
-      title: w.title, name: w.title, model: shortModel(w.model), fullModel: w.model, status: w.status, toolCalls: w.toolCalls, files: w.files,
+      title: w.title, name: LEAD, model: shortModel(w.model), fullModel: w.model, status: w.status, toolCalls: w.toolCalls, files: w.files,
       context: w.context, cost: w.cost, activity: labelText(w.activity), message: w.message, runStatus: w.runStatus, updatedAt: w.updatedAt, url: w.url,
       lastActiveAt: w.lastActiveAt || w.updatedAt,
     });
@@ -517,6 +512,7 @@ export class T3Source implements AgentSource {
         continue;
       }
       t.title = w.title;
+      t.name = this.nameFor(w, t.name);
       t.model = shortModel(w.model);
       t.fullModel = w.model;
       t.toolCalls = w.toolCalls;
@@ -557,8 +553,9 @@ interface WireUsage {
   ok: boolean;
   fetchedAt: string;
   /** a pool's `note` is the id of the T3 window it explains */
-  groups: { provider: Provider; label: string; checkedAt: string; pools: (Pool & { kind?: string })[] }[];
-  missing: { provider: string; instanceId: string; reason: string; detail?: string }[];
+  groups: (UsageGroup & { checkedAt: string; pools: (Pool & { kind?: string })[] })[];
+  /** providers without limits; `detail` holds T3's own words */
+  missing: { id: string; label: string; reason: string; detail?: string }[];
 }
 
 /** Rate-limit pools as T3 shows them in its usage view (read from T3's provider caches, refreshed every 30 s). */
@@ -566,9 +563,8 @@ export class T3Usage implements UsageSource {
   private data: UsageGroup[] = [];
   private t = 0;
   private inflight = false;
-  missing: WireUsage['missing'] = [];
-  checkedAt: Partial<Record<Provider, number>> = {};
-  error: string | null = null;
+  private missing: WireUsage['missing'] = [];
+  private error = false;
 
   private constructor(private interval: number) {}
 
@@ -580,6 +576,13 @@ export class T3Usage implements UsageSource {
 
   groups() {
     return this.data;
+  }
+
+  /** a provider that never reports limits is no news; the others say what is wrong */
+  notices() {
+    const why: Record<string, string> = { 'needs-access': USAGE.needsAccess, unavailable: USAGE.unreadable, empty: USAGE.empty };
+    const list = this.missing.filter((m) => why[m.reason]).map((m) => `${m.label}: ${m.detail ?? why[m.reason]}`);
+    return this.error ? [...list, USAGE.stale] : list;
   }
 
   update(dt: number, _running: Record<Provider, number>) {
@@ -595,14 +598,17 @@ export class T3Usage implements UsageSource {
     try {
       const w = await getJson<WireUsage>('/api/t3/usage');
       this.data = w.groups.map((g) => ({
+        id: g.id,
         provider: g.provider,
         label: g.label,
+        ...(g.badge ? { badge: g.badge } : {}),
         pools: g.pools.map(
           (p): Pool => ({
             id: p.id,
             label: p.label,
             left: p.left,
             resetAt: p.resetAt,
+            ...(p.minutes ? { minutes: p.minutes } : {}),
             trend: p.trend,
             ...(p.delta ? { delta: p.delta } : {}),
             ...(p.note && CURSOR_NOTE[p.note] ? { note: CURSOR_NOTE[p.note] } : {}),
@@ -610,11 +616,10 @@ export class T3Usage implements UsageSource {
           }),
         ),
       }));
-      this.checkedAt = Object.fromEntries(w.groups.map((g) => [g.provider, Date.parse(g.checkedAt)]));
-      this.missing = w.missing.map((m) => ({ ...m, reason: reasonText(m.reason, m.detail) }));
-      this.error = null;
+      this.missing = w.missing;
+      this.error = false;
     } catch (e) {
-      this.error = (e as Error).message;
+      this.error = true;
       throw e;
     } finally {
       this.inflight = false;

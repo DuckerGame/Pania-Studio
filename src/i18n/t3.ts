@@ -25,9 +25,6 @@ export const S = locale({
     notRunning: (pid: string) => `T3 Code is not running (pid ${pid} not active)`,
     noRuntime: 'T3 Code is not running (no server-runtime.json)',
     readFailed: (message: string) => `Can't read T3 data: ${message}`,
-    // why a provider has no quota pools
-    noQuotaData: 'no quota data in the cache',
-    noProvider: 'no provider set up in T3',
     // notes under Cursor's quota pools, by T3's window id
     cursorAuto: 'Grok and Composer use this first. Auto can use either pool.',
     cursorApi: 'Claude, GPT, and Gemini use this pool. Grok and Composer fall back here.',
@@ -50,8 +47,6 @@ export const S = locale({
     notRunning: (pid: string) => `T3 Code läuft nicht (pid ${pid} nicht aktiv)`,
     noRuntime: 'T3 Code läuft nicht (keine server-runtime.json)',
     readFailed: (message: string) => `T3-Daten nicht lesbar: ${message}`,
-    noQuotaData: 'keine Kontingentdaten im Cache',
-    noProvider: 'kein Provider in T3 eingerichtet',
     cursorAuto: 'Grok und Composer nutzen zuerst diesen Pool. Auto kann beide Pools nutzen.',
     cursorApi: 'Claude, GPT und Gemini nutzen diesen Pool. Grok und Composer weichen hierher aus.',
   },

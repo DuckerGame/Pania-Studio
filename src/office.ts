@@ -1,12 +1,15 @@
 import * as THREE from 'three';
+import { block, bush, fuse, leaf, weld } from './shapes';
 import { toon, glow, glowMap, glass, additive } from './materials';
-import { FX_LAYER } from './pixel';
-import { brick, planks, speckle, carpetTiles, plaster, livingWall, windowView, screenTexture, labelTexture, canvasTexture, rand, reseed, pick } from './textures';
+import { FX_LAYER } from './picture';
+import { brick, planks, speckle, carpetTiles, plaster, livingWall, windowView, screenTexture, labelTexture, canvasTexture, rand, reseed, pick, dot, paintedCanvas, pill, signFont, stroke } from './textures';
+import { LEAD_PERSON } from './cast';
 import { createCharacter, type Character, type Look } from './character';
 import { TEAMS } from './data';
 import { NavGrid } from './nav';
 import { Floor, floorSeats, type Sign } from './floor';
 import type { Theme } from './themes';
+import { armchair, awning, bistroTable, CAFE, cakeStand, coffeeBar, domeLamp, espressoMachine, menuBoard, panelling } from './cafe';
 import { S } from './i18n/world';
 import { buildExtras, type Extras } from './rooms';
 
@@ -81,7 +84,7 @@ export interface Office extends Extras {
 }
 
 function box(parent: THREE.Object3D, w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, shadow = true) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  const m = new THREE.Mesh(block(w, h, d), mat);
   m.position.set(x, y + h / 2, z);
   m.castShadow = shadow;
   m.receiveShadow = true;
@@ -127,11 +130,11 @@ export function fx<T extends THREE.Object3D>(o: T) {
 const shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
 /** Invisible geometry that still casts shadows, so sunlight only enters through windows and skylights. */
-function caster(scene: THREE.Scene, w: number, h: number, d: number, x: number, y: number, z: number) {
+function caster(list: THREE.Mesh[], w: number, h: number, d: number, x: number, y: number, z: number) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), shadowOnly);
   m.position.set(x, y + h / 2, z);
   m.castShadow = true;
-  scene.add(fx(m));
+  list.push(m);
 }
 
 export const SKIN = ['#f6d3b3', '#eab894', '#d39a6e', '#b9794f', '#8d5a3b', '#6a4029', '#f2c7a5'];
@@ -225,7 +228,7 @@ export function buildOffice(theme: Theme): Office {
   }
   let viewTex: THREE.CanvasTexture | undefined;
   if (windows.length) {
-    viewTex = windowView(theme.view);
+    viewTex = windowView();
     const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(32, 4), windowOnly(new THREE.MeshBasicMaterial({ map: viewTex, fog: false }), windows, winW, sill, top, minZ, wallT));
     backdrop.position.set(0, 1.0, minZ - 0.9);
     backdrop.onBeforeRender = (_r, _s, camera) => (backdrop.material as THREE.MeshBasicMaterial).userData.setView(camera);
@@ -236,15 +239,16 @@ export function buildOffice(theme: Theme): Office {
   {
     const skylights = theme.view === 'none' ? [] : [[-0.4, 1.5, 2.2, 1.6], [6.2, 1.5, 2.2, 1.6], [-0.4, -4.6, 2.2, 1.4], [16.5, -2.5, 2.2, 1.4]];
     const step = 1;
+    const blinds: THREE.Mesh[] = [];
     for (let x = minX; x < maxX; x += step)
       for (let z = minZ; z < maxZ; z += step) {
         const cx = x + step / 2, cz = z + step / 2;
         if (!inside(cx, cz)) continue;
         if (skylights.some(([sx, sz, sw, sd]) => Math.abs(cx - sx) < sw / 2 && Math.abs(cz - sz) < sd / 2)) continue;
-        caster(scene, step, 0.2, step, cx, H, cz);
+        caster(blinds, step, 0.2, step, cx, H, cz);
       }
     for (const [sx, sz, sw, sd] of skylights) {
-      const f = toon(theme.wall.trim);
+      const f = toon(theme.id === 'campus' ? '#fff6e6' : theme.wall.trim);
       box(scene, sw + 0.2, 0.12, 0.1, f, sx, H - 0.06, sz - sd / 2, false);
       box(scene, sw + 0.2, 0.12, 0.1, f, sx, H - 0.06, sz + sd / 2, false);
       box(scene, 0.1, 0.12, sd, f, sx - sw / 2, H - 0.06, sz, false);
@@ -254,8 +258,8 @@ export function buildOffice(theme: Theme): Office {
       let c = from;
       const seg = (a: number, b: number, y0: number, y1: number) => {
         if (b <= a) return;
-        if (axis === 'z') caster(scene, b - a, y1 - y0, 0.3, (a + b) / 2, y0, fixed);
-        else caster(scene, 0.3, y1 - y0, b - a, fixed, y0, (a + b) / 2);
+        if (axis === 'z') caster(blinds, b - a, y1 - y0, 0.3, (a + b) / 2, y0, fixed);
+        else caster(blinds, 0.3, y1 - y0, b - a, fixed, y0, (a + b) / 2);
       };
       for (const hc of holes) {
         seg(c, hc - 1.4, 0, H);
@@ -270,6 +274,7 @@ export function buildOffice(theme: Theme): Office {
     shell('z', WING.maxZ + 0.15, WING.x, maxX, []);
     shell('x', maxX + 0.15, minZ, WING.maxZ, open ? [-5.5, 0.5] : []);
     shell('x', WING.x + 0.15, WING.maxZ, maxZ, open ? [6.5] : []);
+    scene.add(fx(fuse(blinds, shadowOnly)));
   }
 
   // left wall
@@ -283,6 +288,18 @@ export function buildOffice(theme: Theme): Office {
     nav.rect(minX, -1.4, minX + 0.3, 2.4);
   }
   const trim = toon(theme.wall.trim);
+  if (theme.id === 'campus') {
+    // oak panelling below the windows and along the west wall, open where the doors are
+    const panel = (w: number, x: number, z: number, side: boolean) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.86), panelling(w));
+      m.position.set(x, 0.43, z);
+      if (side) m.rotation.y = Math.PI / 2;
+      m.receiveShadow = true;
+      scene.add(m);
+    };
+    panel(W, CX, minZ + 0.012, false);
+    for (const [a, b] of [[minZ, 3.05], [4.55, 6.2], [7.4, maxZ]]) panel(b - a, minX + 0.012, (a + b) / 2, true);
+  }
   box(scene, W + wallT, 0.12, wallT + 0.04, trim, CX - wallT / 2, H - 0.12, backZ);
   box(scene, wallT + 0.04, 0.12, D + wallT, trim, leftX, H - 0.12, -wallT / 2);
   box(scene, W, 0.1, 0.06, trim, CX, 0, minZ + 0.03);
@@ -290,7 +307,7 @@ export function buildOffice(theme: Theme): Office {
 
   // doors on the left wall
   const makeDoor = (z: number, w: number, color: string, label: string, labelBg: string): Door => {
-    const frame = toon(theme.id === 'campus' ? '#d8d2c4' : '#2a2228');
+    const frame = toon(theme.id === 'campus' ? CAFE.oakDark : '#2a2228');
     box(scene, 0.14, 2.4, 0.1, frame, minX + 0.07, 0, z - w / 2 - 0.05);
     box(scene, 0.14, 2.4, 0.1, frame, minX + 0.07, 0, z + w / 2 + 0.05);
     box(scene, 0.14, 0.1, w + 0.2, frame, minX + 0.07, 2.3, z);
@@ -308,8 +325,8 @@ export function buildOffice(theme: Theme): Office {
     nav.free(minX, z - w / 2, minX + 0.6, z + w / 2);
     return { pivot, x: minX + 0.1, z, front: { x: minX + 0.75, z, rot: -Math.PI / 2 }, open: 0, target: 0 };
   };
-  const exit = makeDoor(3.8, 1.3, theme.id === 'campus' ? '#3e8a6e' : '#4a3a2a', S.signExit, '#2f8a4a');
-  const wc = makeDoor(6.8, 1.0, theme.id === 'campus' ? '#f2b84b' : '#5a3a2a', S.signWc, '#3a4a5a');
+  const exit = makeDoor(3.8, 1.3, theme.id === 'campus' ? CAFE.cobalt : '#4a3a2a', S.signExit, '#2f8a4a');
+  const wc = makeDoor(6.8, 1.0, theme.id === 'campus' ? '#d98a3d' : '#5a3a2a', S.signWc, '#3a4a5a');
   const busy = glow('#ff4a4a', 0.4);
   const busyLamp = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.12), busy);
   busyLamp.position.set(minX + 0.1, 2.58, 6.8 + 0.42);
@@ -332,7 +349,7 @@ export function buildOffice(theme: Theme): Office {
   const gw2 = new THREE.Mesh(new THREE.PlaneGeometry(bossX - minX - 1.1, 2.7), glassMat);
   gw2.position.set(minX + (bossX - minX - 1.1) / 2, 1.35, bossZ);
   scene.add(fx(gw2));
-  const mull = toon('#2a2a30');
+  const mull = toon(theme.id === 'campus' ? CAFE.oakDark : '#2a2a30');
   for (const z of [minZ + 0.1, -7.2, -5.6, bossZ]) box(scene, 0.07, 2.75, 0.07, mull, bossX, 0, z);
   for (const x of [minX + 0.1, -11.2, -9.4, bossX - 1.1, bossX]) box(scene, 0.07, 2.75, 0.07, mull, x, 0, bossZ);
   box(scene, 0.08, 0.07, bossZ - minZ, mull, bossX, 2.7, (minZ + bossZ) / 2);
@@ -347,7 +364,7 @@ export function buildOffice(theme: Theme): Office {
   // door, so the boss can still get out and the first team's name board does not hang in front of it.
   spots.bossQueue = [0, 1, 2].map((i) => ({ x: bossX - 3.4 - i * 0.72, z: bossZ + 0.7, rot: Math.PI / 2 - 0.25 }));
 
-  const bossDeskMat = toon(theme.id === 'campus' ? '#f4f1ea' : '#3a2a24');
+  const bossDeskMat = toon(theme.id === 'campus' ? CAFE.oak : '#3a2a24');
   box(scene, 2.4, 0.06, 1.0, bossDeskMat, -10, 0.84, -6.7);
   nav.rect(-11.2, -7.2, -8.8, -6.2, 0.15);
   box(scene, 2.4, 0.84, 0.08, bossDeskMat, -10, 0, -6.25);
@@ -368,8 +385,9 @@ export function buildOffice(theme: Theme): Office {
   // service bell on the boss desk
   box(scene, 0.16, 0.03, 0.16, toon('#3a3a40'), -9.0, 0.9, -6.4);
   box(scene, 0.12, 0.07, 0.12, toon('#e8c25a'), -9.0, 0.93, -6.4);
-  box(scene, 0.8, 0.08, 0.8, toon('#2a2228'), -10, 0.52, -7.75);
-  box(scene, 0.8, 1.1, 0.14, toon('#2a2228'), -10, 0.6, -8.2);
+  const bossChair = toon(theme.id === 'campus' ? '#8f2f3c' : '#2a2228');
+  box(scene, 0.8, 0.08, 0.8, bossChair, -10, 0.52, -7.75);
+  box(scene, 0.8, 1.1, 0.14, bossChair, -10, 0.6, -8.2);
   // quota wall: a big dark screen whose content is an HTML overlay mapped onto it
   box(scene, 0.07, 2.12, 4.62, toon('#141418'), minX + 0.03, 0.69, -6.5);
   const wallGlow = glow('#0d1416', 1);
@@ -388,11 +406,11 @@ export function buildOffice(theme: Theme): Office {
   for (const x of [minX + 0.1, -11.2, -9.4, bossX - 1.1]) occluders.push(new THREE.Box3(new THREE.Vector3(x - 0.04, 0, bossZ - 0.04), new THREE.Vector3(x + 0.04, 2.75, bossZ + 0.04)));
   occluders.push(new THREE.Box3(new THREE.Vector3(minX, 2.66, bossZ - 0.05), new THREE.Vector3(bossX, 2.77, bossZ + 0.05)));
   pottedPlant(scene, -7.6, -8.5, 1.2);
-  if (theme.rug) rug(scene, -10, -6.4, 4.2, 3.6, theme.id === 'campus' ? '#d7e4d0' : '#6a3a4a', theme.id === 'campus' ? '#c4d4bb' : '#55303e');
+  if (theme.rug) rug(scene, -10, -6.4, 4.2, 3.6, theme.id === 'campus' ? '#cfe0ee' : '#6a3a4a', theme.id === 'campus' ? '#a9c5de' : '#55303e');
 
   // boss character (the orchestrator thread)
   const bossLook: Look = {
-    skin: SKIN[1], hair: '#d9d4cc', hairStyle: 'short', shirt: '#2a2a3a', shirtTrim: '#d9774f', pants: '#26303a', shoes: '#2a2428', outfit: 'blazer', glasses: true,
+    person: LEAD_PERSON, skin: SKIN[1], hair: '#d9d4cc', hairStyle: 'short', shirt: '#2a2a3a', shirtTrim: '#d9774f', pants: '#26303a', shoes: '#2a2428', outfit: 'blazer', glasses: true,
   };
   const bossCh = createCharacter(bossLook, 1.05 * PERSON);
   const bossSeat = theme.djCentral ? { x: 0.5, z: -7.85, rot: 0.15 } : { x: -10, z: -7.7, rot: 0 };
@@ -418,6 +436,10 @@ export function buildOffice(theme: Theme): Office {
       pointLamp(cx, H - 1.3, cz, L.lamp, L.lampIntensity);
     } else if (theme.props.pendants === 'globe') {
       for (const dx of [-1.6, 0, 1.6]) {
+        if (theme.id === 'campus') {
+          lampMats.push(domeLamp(scene, cx + dx, H, cz));
+          continue;
+        }
         box(scene, 0.02, 0.8, 0.02, toon('#e8e2d6'), cx + dx, H - 0.8, cz, false);
         const g = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), glow('#fff2d8', 1));
         g.position.set(cx + dx, H - 0.95, cz);
@@ -430,6 +452,11 @@ export function buildOffice(theme: Theme): Office {
 
   if (theme.props.pendants === 'globe') {
     for (const [x, z, i] of [[10.6, -6.9, 4], [9.6, 6.0, 3.5], [-10, -6.4, 3], [-11.2, 5.2, 2.5]] as [number, number, number][]) {
+      if (theme.id === 'campus') {
+        lampMats.push(domeLamp(scene, x, H, z, CAFE.butter));
+        pointLamp(x, H - 1.1, z, '#ffd9a0', i, 7);
+        continue;
+      }
       box(scene, 0.02, 0.8, 0.02, toon('#e8e2d6'), x, H - 0.8, z, false);
       const g = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), glow('#fff2d8', 1));
       g.position.set(x, H - 0.95, z);
@@ -461,6 +488,10 @@ export function buildOffice(theme: Theme): Office {
   for (const [x, z] of [[2.6, -6.6], [3.5, -6.8], [4.4, -6.7], [5.3, -6.5], [3.0, -5.8], [3.9, -5.6], [4.8, -5.8], [2.3, -5.2], [5.6, -5.4]]) spots.dance.push({ x, z, rot: Math.PI + (x - 3.9) * 0.15 });
   // lounge
   const lounged = lounge(scene, theme, nav, spots);
+  if (theme.id === 'campus') {
+    bistroTable(scene, nav, 8.6, 2.2, [Math.PI / 2, -Math.PI / 2]);
+    bistroTable(scene, nav, 11.3, 2.6, [Math.PI, 0], '#d9574a');
+  }
   // the single rack that stood here drew this many random numbers; keep the sequence so the plants look as before
   for (let i = 0; i < 24; i++) if (rand() >= 0.7) rand();
   // walls: whiteboard, kanban, neon, clock
@@ -495,7 +526,7 @@ export function buildOffice(theme: Theme): Office {
 
   // roomba
   const roomba = new THREE.Group();
-  const rb = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 12), toon('#2a2a30'));
+  const rb = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 36), toon('#2a2a30'));
   rb.position.y = 0.05;
   rb.castShadow = true;
   roomba.add(rb);
@@ -508,6 +539,9 @@ export function buildOffice(theme: Theme): Office {
   const extras = buildExtras({ scene, theme, nav, spots, glassMat, lampMats, pointLamp, windows, winW, sill, top, boss: { x: bossX, z: bossZ } });
   roomba.position.set(extras.roombaDock.x, 0, extras.roombaDock.z);
   if (spots.window) spots.window = spots.window.filter((s) => nav.walkable(s.x, s.z));
+  // the fixed parts of the room, and every chair, cart and shelf in it
+  weld(scene);
+  for (const c of [...scene.children]) if (c.type === 'Group' && c !== bossCh.root) weld(c);
 
   return {
     ...extras,
@@ -556,108 +590,143 @@ export function rugMesh(scene: THREE.Scene, x: number, z: number, w: number, d: 
     g.fillRect(2, 29, 28, 1);
     g.fillRect(2, 2, 1, 28);
     g.fillRect(29, 2, 1, 28);
-    for (let i = 0; i < 80; i++) g.fillRect(4 + Math.floor(rand() * 24), 4 + Math.floor(rand() * 24), 1, 1);
+    // woven diamonds
+    for (let j = 0; j < 4; j++)
+      for (let i = 0; i < 4; i++) {
+        const cx = 7 + i * 6, cy = 7 + j * 6;
+        g.beginPath();
+        for (const [dx, dy] of [[0, -1.6], [1.6, 0], [0, 1.6], [-1.6, 0]]) g.lineTo(cx + dx, cy + dy);
+        g.fill();
+      }
   });
   return box(scene, w, 0.02, d, toon('#ffffff', { map: t }), x, 0, z, false);
 }
 
-/** A team board drawn at exactly one texel per art pixel, so the pixel font stays crisp. */
-export function pixelSign(text: string, color: string) {
-  const font = '8px "Silkscreen"';
+/** A team board: the name on a rounded plate in the colour of the team. `w` and `h` are in drawing units. */
+export function teamSign(text: string, color: string) {
+  const font = signFont(8.6);
   const m = document.createElement('canvas').getContext('2d')!;
   m.font = font;
-  const w = Math.ceil(m.measureText(text).width) + 9;
-  const h = 13;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const g = c.getContext('2d')!;
+  const w = Math.ceil(m.measureText(text).width) + 12;
+  const h = 14;
+  const { g, tex } = paintedCanvas(w, h, 6);
+  const c = new THREE.Color(color);
+  g.fillStyle = '#' + c.clone().multiplyScalar(0.42).getHexString();
+  pill(g, 0, 0, w, h, 4.4);
   g.fillStyle = color;
-  g.fillRect(0, 0, w, h);
-  const dark = '#' + new THREE.Color(color).multiplyScalar(0.62).getHexString();
-  g.fillStyle = dark;
-  g.fillRect(0, h - 1, w, 1);
-  g.fillRect(w - 1, 0, 1, h);
-  g.fillStyle = '#' + new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.35).getHexString();
-  g.fillRect(0, 0, w - 1, 1);
-  g.fillRect(0, 0, 1, h - 1);
-  // draw text, then threshold the anti-aliased edges back to hard pixels
-  const t = document.createElement('canvas');
-  t.width = w;
-  t.height = h;
-  const tg = t.getContext('2d')!;
-  tg.font = font;
-  tg.textBaseline = 'alphabetic';
-  tg.fillStyle = '#1f1a20';
-  tg.fillText(text, 5, 10);
-  const img = tg.getImageData(0, 0, w, h);
-  for (let i = 3; i < img.data.length; i += 4) img.data[i] = img.data[i] > 110 ? 255 : 0;
-  tg.putImageData(img, 0, 0);
-  g.drawImage(t, 0, 0);
-  const tex = new THREE.CanvasTexture(c);
-  tex.magFilter = tex.minFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.colorSpace = THREE.SRGBColorSpace;
+  pill(g, 0.8, 0.8, w - 1.6, h - 1.6, 3.6);
+  g.fillStyle = '#' + c.clone().lerp(new THREE.Color('#ffffff'), 0.4).getHexString();
+  pill(g, 3, 1.7, w - 6, 0.8);
+  g.fillStyle = '#1f1a20';
+  g.font = font;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, w / 2, h / 2 + 0.7);
   return { tex, w, h };
 }
+
+const POT = new THREE.LatheGeometry([[0, 0], [0.15, 0], [0.165, 0.02], [0.2, 0.3], [0.225, 0.31], [0.23, 0.4], [0.215, 0.42], [0.19, 0.41], [0.18, 0.36]].map(([x, y]) => new THREE.Vector2(x, y)), 28);
+const SOIL = new THREE.CylinderGeometry(0.19, 0.19, 0.02, 24);
+const TRUNK = new THREE.CylinderGeometry(0.035, 0.055, 0.66, 30);
+const CACTUS = new THREE.CapsuleGeometry(0.115, 0.56, 6, 14);
+const CACTUS_ARM = new THREE.CapsuleGeometry(0.06, 0.2, 5, 10);
+const CACTUS_ELBOW = new THREE.CapsuleGeometry(0.055, 0.12, 4, 10);
+const FLOWER = new THREE.SphereGeometry(0.06, 10, 8);
 
 export function pottedPlant(scene: THREE.Object3D, x: number, z: number, s = 1) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   g.scale.setScalar(s);
-  box(g, 0.4, 0.42, 0.4, toon(pick(['#c9704a', '#e8e2d6', '#3a3a40', '#d9a441'])), 0, 0, 0);
-  box(g, 0.34, 0.03, 0.34, toon('#3a2a1f'), 0, 0.42, 0);
+  const pot = new THREE.Mesh(POT, toon(pick(['#c9704a', '#e8e2d6', '#3a3a40', '#d9a441'])));
+  pot.castShadow = pot.receiveShadow = true;
+  g.add(pot);
+  const soil = new THREE.Mesh(SOIL, toon('#3a2a1f'));
+  soil.position.y = 0.395;
+  g.add(soil);
   const greens = ['#4f9a3c', '#3f7a34', '#62b04a', '#2f6a33'];
   const kind = Math.floor(rand() * 3);
   if (kind === 0) {
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const leaf = box(g, 0.14, 0.5 + rand() * 0.3, 0.06, toon(pick(greens)), Math.cos(a) * 0.1, 0.4, Math.sin(a) * 0.1);
-      leaf.rotation.set(Math.sin(a) * 0.5, -a, Math.cos(a) * 0.5);
-    }
+    // broad leaves in three rings, the outer ones hang over
+    for (const [n, len, width, bend, lean, y] of [[6, 0.55, 0.24, 1.5, 0.55, 0.38], [5, 0.7, 0.24, 1.1, 0.35, 0.4], [3, 0.8, 0.2, 0.6, 0.12, 0.42]])
+      for (let i = 0; i < n; i++) {
+        const l = leaf(len, width, bend, pick(greens));
+        l.rotation.set(lean, (i / n) * Math.PI * 2 + n + rand() * 0.4, 0, 'YXZ');
+        l.position.y = y;
+        l.scale.setScalar(0.85 + rand() * 0.3);
+        g.add(l);
+      }
   } else if (kind === 1) {
-    box(g, 0.08, 0.6, 0.08, toon('#6b4a2f'), 0, 0.42, 0);
-    box(g, 0.6, 0.45, 0.6, toon(pick(greens)), 0, 0.9, 0);
-    box(g, 0.4, 0.3, 0.4, toon(pick(greens)), 0.05, 1.3, 0.03);
+    // a little tree
+    const trunk = new THREE.Mesh(TRUNK, toon('#6b4a2f'));
+    trunk.position.y = 0.72;
+    trunk.castShadow = true;
+    g.add(trunk);
+    for (const [r, x, y, z] of [[0.33, 0, 1.12, 0], [0.22, 0.2, 1.3, 0.1], [0.2, -0.18, 1.32, -0.06], [0.2, 0.02, 1.48, 0.02]]) {
+      const b = bush(r, pick(greens), Math.floor(rand() * 3));
+      b.position.set(x, y, z);
+      g.add(b);
+    }
   } else {
-    box(g, 0.22, 0.75, 0.22, toon('#4f8a4a'), 0, 0.42, 0);
-    box(g, 0.12, 0.3, 0.12, toon('#4f8a4a'), 0.17, 0.75, 0);
-    box(g, 0.12, 0.24, 0.12, toon('#4f8a4a'), -0.16, 0.62, 0);
+    // a cactus with a flower
+    const green = toon('#4f8a4a');
+    const limb = (geo: THREE.BufferGeometry, x: number, y: number, turn = 0) => {
+      const m = new THREE.Mesh(geo, green);
+      m.position.set(x, y, 0);
+      m.rotation.z = turn;
+      m.castShadow = m.receiveShadow = true;
+      g.add(m);
+    };
+    limb(CACTUS, 0, 0.78);
+    limb(CACTUS_ARM, 0.21, 0.92);
+    limb(CACTUS_ARM, -0.2, 0.8);
+    limb(CACTUS_ELBOW, 0.13, 0.82, Math.PI / 2);
+    limb(CACTUS_ELBOW, -0.12, 0.7, Math.PI / 2);
+    const flower = new THREE.Mesh(FLOWER, toon('#f2879a'));
+    flower.position.y = 1.18;
+    g.add(flower);
   }
+  weld(g);
   scene.add(g);
   return g;
 }
 
 function buildKitchen(scene: THREE.Scene, theme: Theme, nav: NavGrid, spots: Record<string, Spot[]>) {
   const minZ = ROOM.minZ;
-  const counterMat = toon(theme.id === 'campus' ? '#f4f1ea' : '#3a3036');
-  const topMat = toon(theme.id === 'campus' ? '#d8cfbd' : '#a9774f');
-  box(scene, 3.8, 0.86, 0.7, counterMat, 10.6, 0, minZ + 0.4);
-  box(scene, 3.9, 0.06, 0.76, topMat, 10.6, 0.86, minZ + 0.42);
-  for (let i = 0; i < 4; i++) box(scene, 0.86, 0.68, 0.02, toon(theme.wall.trim), 9.1 + i * 0.96, 0.09, minZ + 0.76, false);
+  const cafe = theme.id === 'campus';
+  if (cafe) {
+    coffeeBar(scene, 8.7, 12.5, minZ);
+    awning(scene, 8.6, 12.95, minZ, 2.86);
+    cakeStand(scene, 10.76, 0.92, minZ + 0.42);
+    menuBoard(scene, nav, 13.05, minZ + 1.6, -0.35);
+  } else {
+    box(scene, 3.8, 0.86, 0.7, toon('#3a3036'), 10.6, 0, minZ + 0.4);
+    box(scene, 3.9, 0.06, 0.76, toon('#a9774f'), 10.6, 0.86, minZ + 0.42);
+  }
+  for (let i = 0; i < 4 && !cafe; i++) box(scene, 0.86, 0.68, 0.02, toon(theme.wall.trim), 9.1 + i * 0.96, 0.09, minZ + 0.76, false);
   nav.rect(8.7, minZ, 13, minZ + 0.85);
 
   const cm = new THREE.Group();
   cm.position.set(9.6, 0.92, minZ + 0.45);
-  box(cm, 0.6, 0.66, 0.46, toon('#2a2a30'), 0, 0, 0);
-  box(cm, 0.6, 0.12, 0.5, toon('#c9423b'), 0, 0.66, 0);
-  box(cm, 0.3, 0.06, 0.2, toon('#8a8a90'), 0, 0.02, 0.18);
-  const dispCanvas = document.createElement('canvas');
-  dispCanvas.width = 28;
-  dispCanvas.height = 14;
-  const dispTex = new THREE.CanvasTexture(dispCanvas);
-  dispTex.magFilter = dispTex.minFilter = THREE.NearestFilter;
-  dispTex.colorSpace = THREE.SRGBColorSpace;
+  if (cafe) espressoMachine(cm);
+  else {
+    box(cm, 0.6, 0.66, 0.46, toon('#2a2a30'), 0, 0, 0);
+    box(cm, 0.6, 0.12, 0.5, toon('#c9423b'), 0, 0.66, 0);
+    box(cm, 0.3, 0.06, 0.2, toon('#8a8a90'), 0, 0.02, 0.18);
+  }
+  const { g: disp, tex: dispTex } = paintedCanvas(28, 14, 10);
   const display = (cost: number) => {
-    const g = dispCanvas.getContext('2d')!;
-    g.fillStyle = '#0d1a12';
-    g.fillRect(0, 0, 28, 14);
-    g.fillStyle = '#7dffb0';
-    g.font = '10px "VT323"';
-    g.textBaseline = 'middle';
-    g.fillText(S.coffeeCost(cost), 9, 7.5);
-    g.fillRect(2, 4, 4, 5);
-    g.fillRect(6, 5, 1, 2);
+    disp.fillStyle = '#0d1a12';
+    disp.fillRect(0, 0, 28, 14);
+    disp.fillStyle = disp.strokeStyle = '#7dffb0';
+    disp.font = signFont(7.4, 700);
+    disp.textBaseline = 'middle';
+    disp.fillText(S.coffeeCost(cost), 9.4, 7.5, 17);
+    // a cup
+    pill(disp, 2, 4.4, 4.2, 5, 1.2);
+    disp.lineWidth = 0.7;
+    disp.beginPath();
+    disp.arc(6.2, 6.6, 1.2, -Math.PI / 2, Math.PI / 2);
+    disp.stroke();
     dispTex.needsUpdate = true;
   };
   display(0);
@@ -668,7 +737,7 @@ function buildKitchen(scene: THREE.Scene, theme: Theme, nav: NavGrid, spots: Rec
   const steam: THREE.Mesh[] = [];
   const steamMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false });
   for (let i = 0; i < 4; i++) {
-    const s = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), steamMat);
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), steamMat);
     s.visible = false;
     s.position.set(9.6, 1.1, minZ + 0.66);
     scene.add(fx(s));
@@ -692,7 +761,7 @@ function buildKitchen(scene: THREE.Scene, theme: Theme, nav: NavGrid, spots: Rec
   const tipJar = {
     x: jarX, y: jarY, z: jarZ,
     drop() {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.02, 0.07), coinMat);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.018, 18), coinMat);
       const targetY = jarY + 0.01 + Math.min(stacked, 14) * 0.021;
       stacked++;
       m.position.set(jarX + (rand() - 0.5) * 0.1, jarY + 0.8, jarZ + (rand() - 0.5) * 0.1);
@@ -720,7 +789,7 @@ function buildKitchen(scene: THREE.Scene, theme: Theme, nav: NavGrid, spots: Rec
 
   box(scene, 0.62, 0.36, 0.42, toon('#d9d4cc'), 11.4, 0.92, minZ + 0.4);
   box(scene, 0.36, 0.26, 0.02, toon('#22262c'), 11.33, 0.97, minZ + 0.62);
-  box(scene, 0.9, 2.1, 0.8, toon('#e6e3dc'), 12.5, 0, minZ + 0.45);
+  box(scene, 0.9, 2.1, 0.8, toon(cafe ? '#7fb7b0' : '#e6e3dc'), 12.5, 0, minZ + 0.45);
   box(scene, 0.04, 0.5, 0.04, toon('#8a8a90'), 12.12, 1.2, minZ + 0.87);
   if (theme.props.kombucha) {
     box(scene, 0.32, 0.5, 0.18, toon('#c0c4c8'), 8.9, 0.92, minZ + 0.4);
@@ -751,7 +820,7 @@ function djBooth(scene: THREE.Scene, theme: Theme, nav: NavGrid) {
     box(scene, 5.2, 0.04, 0.04, glow('#ff2a55', 2.5), 0.5, 0.35, ROOM.minZ + 3.4);
     nav.rect(-2.1, ROOM.minZ, 3.1, ROOM.minZ + 3.4);
   }
-  const body = toon(theme.id === 'campus' ? '#2f6f73' : '#1b1a20');
+  const body = toon(theme.id === 'campus' ? CAFE.oakDark : '#1b1a20');
   box(g, 1.9, 0.92, 0.7, body, 0, 0, 0);
   box(g, 2.0, 0.05, 0.78, toon('#2a2a30'), 0, 0.92, 0);
   const front = canvasTexture(38, 18, (c, w, h) => {
@@ -760,7 +829,7 @@ function djBooth(scene: THREE.Scene, theme: Theme, nav: NavGrid) {
     for (let x = 1; x < w - 1; x += 2) {
       const v = Math.round(3 + Math.abs(Math.sin(x * 0.7) * Math.cos(x * 0.23)) * 12);
       c.fillStyle = x % 6 === 1 ? '#ff4f7a' : x % 6 === 3 ? '#5ef0ff' : '#ffd36b';
-      c.fillRect(x, h - 1 - v, 1, v);
+      pill(c, x, h - 1 - v, 1.2, v);
     }
   });
   const fm = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.8), glowMap(front, central ? 1.8 : 1.1));
@@ -768,7 +837,7 @@ function djBooth(scene: THREE.Scene, theme: Theme, nav: NavGrid) {
   g.add(fm);
   for (const dx of [-0.6, 0.6]) {
     box(g, 0.56, 0.06, 0.5, toon('#3a3a42'), dx, 0.97, 0);
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.02, 12), toon('#121214'));
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.02, 32), toon('#121214'));
     disc.position.set(dx, 1.04, 0);
     disc.name = 'vinyl';
     g.add(disc);
@@ -783,7 +852,7 @@ function djBooth(scene: THREE.Scene, theme: Theme, nav: NavGrid) {
     s.position.set(dx, 0, 0);
     box(s, 0.7, central ? 1.8 : 1.3, 0.6, toon('#18171c'), 0, 0, 0);
     for (const [y, r] of central ? [[0.45, 0.24], [1.3, 0.14]] : [[0.35, 0.2], [0.95, 0.12]]) {
-      const cone = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.04, 10), toon('#3a3a42'));
+      const cone = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.04, 28), toon('#3a3a42'));
       cone.rotation.x = Math.PI / 2;
       cone.position.set(0, y, 0.31);
       cone.name = 'cone';
@@ -823,11 +892,11 @@ function djBooth(scene: THREE.Scene, theme: Theme, nav: NavGrid) {
           const v = Math.sin(x * 0.18) * 6 + Math.sin(x * 0.05 + 1) * 4 + h / 2;
           if (Math.abs(y - v) < 3) {
             c.fillStyle = '#ff2a55';
-            c.fillRect(x, y, 1, 1);
+            dot(c, x + 0.6, y + 0.6, 0.65);
           }
         }
       c.fillStyle = '#ffe6ee';
-      c.font = '10px "Silkscreen"';
+      c.font = signFont(9);
       c.textAlign = 'center';
       c.fillText('B2B · LIVE', w / 2, 9);
     });
@@ -873,8 +942,11 @@ function lounge(scene: THREE.Scene, theme: Theme, nav: NavGrid, spots: Record<st
       const bag = new THREE.Group();
       bag.position.set(x, 0, z);
       bag.rotation.y = rot;
-      box(bag, 0.9, 0.34, 0.9, toon(col), 0, 0, 0);
-      box(bag, 0.8, 0.3, 0.3, toon(col), 0, 0.3, -0.3);
+      if (theme.id === 'campus') armchair(bag, col);
+      else {
+        box(bag, 0.9, 0.34, 0.9, toon(col), 0, 0, 0);
+        box(bag, 0.8, 0.3, 0.3, toon(col), 0, 0.3, -0.3);
+      }
       scene.add(bag);
       nav.rect(x - 0.45, z - 0.45, x + 0.45, z + 0.45, 0.05);
       spots.couch.push({ x: x + Math.sin(rot) * 0.05, z: z + Math.cos(rot) * 0.05, rot });
@@ -887,7 +959,7 @@ function lounge(scene: THREE.Scene, theme: Theme, nav: NavGrid, spots: Record<st
     nav.rect(8.1, 7.1, 11.1, 8.3, 0.05);
     spots.couch.push({ x: 9.0, z: 7.5, rot: Math.PI }, { x: 10.2, z: 7.5, rot: Math.PI });
   }
-  let ball = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), glow('#fff4d0', 1.4));
+  let ball = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), glow('#fff4d0', 1.4));
   if (P.pingpong) {
     const tbl = toon('#2f6a8a');
     box(scene, 2.8, 0.06, 1.5, tbl, 9.8, 0.72, -1.2);
@@ -905,65 +977,58 @@ function lounge(scene: THREE.Scene, theme: Theme, nav: NavGrid, spots: Record<st
 
 function wallDecor(scene: THREE.Scene, theme: Theme, lampMats: THREE.MeshBasicMaterial[]) {
   const minX = ROOM.minX, minZ = ROOM.minZ;
-  const mkCanvas = (w: number, h: number) => {
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const t = new THREE.CanvasTexture(c);
-    t.magFilter = t.minFilter = THREE.NearestFilter;
-    t.colorSpace = THREE.SRGBColorSpace;
-    return { c, g: c.getContext('2d')!, t };
-  };
-
-  const wb = mkCanvas(64, 36);
+  const wb = paintedCanvas(64, 36, 12);
   const whiteboard = (runs: number, hist: number[]) => {
-    const { g, t } = wb;
+    const { g, tex } = wb;
     g.fillStyle = '#f6f4ee';
     g.fillRect(0, 0, 64, 36);
     g.fillStyle = '#2a4a8a';
-    g.font = '8px "Silkscreen"';
-    g.fillText(S.boardToday, 3, 8);
+    g.font = signFont(6.6);
+    g.fillText(S.boardToday, 3, 8, 43);
     g.fillStyle = '#c9423b';
-    g.fillText(S.boardRuns(runs), 3, 17);
+    g.fillText(S.boardRuns(runs), 3, 17, 45);
     g.fillStyle = '#2a8a5a';
     const max = Math.max(1, ...hist);
     hist.slice(-14).forEach((v, i) => {
-      const bh = Math.max(1, Math.round((v / max) * 12));
-      g.fillRect(4 + i * 3, 36 - 3 - bh, 2, bh);
+      const bh = Math.max(1, (v / max) * 12);
+      pill(g, 4 + i * 3, 36 - 3 - bh, 2.1, bh, 0.6);
     });
     g.fillStyle = '#ffe07a';
     g.fillRect(48, 3, 12, 10);
     g.fillStyle = '#ff9fb8';
     g.fillRect(50, 15, 11, 9);
-    t.needsUpdate = true;
+    g.strokeStyle = 'rgba(70,50,60,0.45)';
+    for (const y of [6, 8.4, 10.6]) stroke(g, 0.6, [50, y], [57.5 - (y % 2), y]);
+    for (const y of [18, 20.6]) stroke(g, 0.6, [52, y], [58.6, y]);
+    tex.needsUpdate = true;
   };
   if (!theme.djCentral) {
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.12), toon('#ffffff', { map: wb.t }));
-    board.position.set(-1.75, 1.75, minZ + 0.03);
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.12), toon('#ffffff', { map: wb.tex }));
+    board.position.set(-1.75, 1.75, minZ + 0.036);
     scene.add(board);
     box(scene, 2.1, 1.22, 0.04, toon('#b8b8c0'), -1.75, 1.14, minZ + 0.01);
     box(scene, 2.0, 0.05, 0.12, toon('#9a9aa2'), -1.75, 1.13, minZ + 0.08);
   }
 
-  // cork pinboard between the boss-office glass and the living wall, ~40 texels per metre like the rest
+  // cork pinboard between the boss-office glass and the living wall
   const pinW = 2.3, pinH = 1.45, pinZ = -2.65, pinY = 1.72;
-  const pb = mkCanvas(92, 58);
-  const pinMesh = new THREE.Mesh(new THREE.PlaneGeometry(pinW, pinH), toon('#ffffff', { map: pb.t }));
+  const pb = paintedCanvas(92, 58, 8);
+  const pinMesh = new THREE.Mesh(new THREE.PlaneGeometry(pinW, pinH), toon('#ffffff', { map: pb.tex }));
   pinMesh.position.set(minX + 0.05, pinY, pinZ);
   pinMesh.rotation.y = Math.PI / 2;
   scene.add(pinMesh);
   box(scene, 0.04, pinH + 0.06, pinW + 0.06, toon('#5a3d26'), minX + 0.02, pinY - pinH / 2 - 0.03, pinZ);
-  const pinboard = { mesh: pinMesh, g: pb.g, tex: pb.t, center: new THREE.Vector3(minX + 0.06, pinY, pinZ), width: pinW, height: pinH };
+  const pinboard = { mesh: pinMesh, g: pb.g, tex: pb.tex, center: new THREE.Vector3(minX + 0.06, pinY, pinZ), width: pinW, height: pinH };
 
   if (theme.props.neon) {
     const n = theme.props.neon;
     const tex = canvasTexture(96, 20, (g, w, h) => {
       g.clearRect(0, 0, w, h);
       g.fillStyle = n.color;
-      g.font = '500 15px "Bitcount Prop Single"';
+      g.font = signFont(15, 700);
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillText(n.text, w / 2, h / 2 + 1);
+      g.fillText(n.text, w / 2, h / 2 + 1, w - 4);
     });
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, color: new THREE.Color(1.6, 1.6, 1.6), depthWrite: false });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.62), mat);
@@ -977,10 +1042,10 @@ function wallDecor(scene: THREE.Scene, theme: Theme, lampMats: THREE.MeshBasicMa
   const clockG = new THREE.Group();
   clockG.position.set(-1.75, 2.75, minZ + 0.06);
   scene.add(clockG);
-  const face = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 16), toon('#f6f2ea'));
+  const face = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 40), toon('#f6f2ea'));
   face.rotation.x = Math.PI / 2;
   clockG.add(face);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.03, 4, 16), toon('#2a2a30'));
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.03, 8, 40), toon('#2a2a30'));
   clockG.add(rim);
   const hand = (len: number, w: number, color: string) => {
     const p = new THREE.Group();

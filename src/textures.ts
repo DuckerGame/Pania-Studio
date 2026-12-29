@@ -2,18 +2,28 @@ import * as THREE from 'three';
 
 export type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
 
-export function canvasTexture(w: number, h: number, draw: Draw, repeat?: [number, number]) {
+/** The font of the signs and screens in the room. */
+export const signFont = (px: number, weight = 800) => `${weight} ${px}px "Pania Sans", sans-serif`;
+
+/** real pixels per drawing unit of the canvases below */
+const DETAIL = 8;
+
+/** A canvas of w x h drawing units, painted at `detail` times that size so it stays smooth up close. */
+export function paintedCanvas(w: number, h: number, detail = DETAIL) {
   const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-  draw(ctx, w, h);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.magFilter = THREE.NearestFilter;
-  t.minFilter = THREE.NearestFilter;
-  t.generateMipmaps = false;
+  c.width = Math.round(w * detail);
+  c.height = Math.round(h * detail);
+  const g = c.getContext('2d')!;
+  g.scale(c.width / w, c.height / h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return { g, tex };
+}
+
+export function canvasTexture(w: number, h: number, draw: Draw, repeat?: [number, number], detail = DETAIL) {
+  const { g, tex: t } = paintedCanvas(w, h, detail);
+  draw(g, w, h);
   if (repeat) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repeat[0], repeat[1]);
@@ -39,18 +49,58 @@ function shade(hex: string, amt: number) {
   return '#' + c.getHexString();
 }
 
+type G = CanvasRenderingContext2D;
+
+export function pill(g: G, x: number, y: number, w: number, h: number, r = Math.min(w, h) / 2) {
+  g.beginPath();
+  g.roundRect(x, y, w, h, r);
+  g.fill();
+}
+
+export function dot(g: G, x: number, y: number, rx: number, ry = rx, turn = 0) {
+  g.beginPath();
+  g.ellipse(x, y, rx, ry, turn, 0, Math.PI * 2);
+  g.fill();
+}
+
+/** A line through the points, with round ends and corners. */
+export function stroke(g: G, width: number, ...pts: [number, number][]) {
+  g.lineWidth = width;
+  g.lineCap = g.lineJoin = 'round';
+  g.beginPath();
+  pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+  g.stroke();
+}
+
+/** Paints a mark on a repeating tile; what sticks out on one side comes back in on the other. */
+function wrapped(g: G, size: number, x: number, y: number, r: number, paint: () => void) {
+  for (const ox of [-size, 0, size])
+    for (const oy of [-size, 0, size]) {
+      if (x + ox + r < 0 || x + ox - r > size || y + oy + r < 0 || y + oy - r > size) continue;
+      g.save();
+      g.translate(x + ox, y + oy);
+      paint();
+      g.restore();
+    }
+}
+
 export function brick(base: string, mortar: string) {
   return canvasTexture(32, 32, (g) => {
     g.fillStyle = mortar;
     g.fillRect(0, 0, 32, 32);
     for (let row = 0; row < 8; row++) {
       const off = row % 2 ? 4 : 0;
-      for (let col = -1; col < 4; col++) {
-        g.fillStyle = shade(base, (rand() - 0.5) * 0.12);
-        g.fillRect(col * 8 + off, row * 4, 7, 3);
-        if (rand() < 0.3) {
-          g.fillStyle = shade(base, -0.08);
-          g.fillRect(col * 8 + off + Math.floor(rand() * 6), row * 4 + 2, 1, 1);
+      const first = shade(base, (rand() - 0.5) * 0.12);
+      for (let col = 0; col < 4; col++) {
+        const tone = col ? shade(base, (rand() - 0.5) * 0.12) : first;
+        // the last brick of a shifted row runs over the seam
+        for (const x of col === 3 && off ? [col * 8 + off, -4] : [col * 8 + off]) {
+          g.fillStyle = tone;
+          pill(g, x + 0.3, row * 4 + 0.3, 7.3, 3.3, 0.5);
+          g.fillStyle = shade(base, 0.05);
+          g.globalAlpha = 0.5;
+          pill(g, x + 0.8, row * 4 + 0.5, 6.3, 0.5);
+          g.globalAlpha = 1;
         }
       }
     }
@@ -60,28 +110,50 @@ export function brick(base: string, mortar: string) {
 export function planks(base: string, line: string, plankW = 6) {
   return canvasTexture(32, 32, (g) => {
     for (let x = 0; x < 32; x += plankW) {
-      g.fillStyle = shade(base, (rand() - 0.5) * 0.08);
-      g.fillRect(x, 0, plankW, 32);
-      g.fillStyle = line;
-      g.fillRect(x, 0, 1, 32);
-      const cut = Math.floor(rand() * 32);
-      g.fillRect(x, cut, plankW, 1);
-      for (let i = 0; i < 3; i++) {
-        g.fillStyle = shade(base, -0.04);
-        g.fillRect(x + 2 + Math.floor(rand() * (plankW - 3)), Math.floor(rand() * 32), 1, 2 + Math.floor(rand() * 3));
+      const w = Math.min(plankW, 32 - x);
+      const cut = 4 + rand() * 24;
+      // two boards end to end in every row
+      for (const [y0, y1] of [[0, cut], [cut, 32]]) {
+        const tone = (rand() - 0.5) * 0.07;
+        g.fillStyle = shade(base, tone);
+        g.fillRect(x, y0, w, y1 - y0);
+        g.save();
+        g.beginPath();
+        g.rect(x, y0, w, y1 - y0);
+        g.clip();
+        for (let i = 0; i < 3; i++) {
+          const gx = x + 1 + rand() * (w - 2), gy = y0 + rand() * (y1 - y0), len = 3 + rand() * 7;
+          g.strokeStyle = shade(base, tone - 0.045);
+          g.lineCap = 'round';
+          g.lineWidth = 0.22 + rand() * 0.2;
+          g.beginPath();
+          g.moveTo(gx, gy);
+          g.bezierCurveTo(gx + 0.5, gy + len / 3, gx - 0.5, gy + (len * 2) / 3, gx + 0.1, gy + len);
+          g.stroke();
+        }
+        g.restore();
       }
+      g.fillStyle = line;
+      g.globalAlpha = 0.75;
+      g.fillRect(x, 0, 0.35, 32);
+      g.fillRect(x, cut, w, 0.35);
+      g.globalAlpha = 1;
     }
   });
 }
 
+/** Soft blotches, like a wash of watercolour. */
 export function speckle(base: string, spread = 0.05, density = 0.25) {
   return canvasTexture(32, 32, (g) => {
     g.fillStyle = base;
     g.fillRect(0, 0, 32, 32);
-    for (let i = 0; i < 1024 * density; i++) {
-      g.fillStyle = shade(base, (rand() - 0.5) * spread * 2);
-      g.fillRect(Math.floor(rand() * 32), Math.floor(rand() * 32), 1, 1);
+    for (let i = 0; i < 160 * density; i++) {
+      const x = rand() * 32, y = rand() * 32, r = 1.5 + rand() * 4.5, flat = 0.5 + rand() * 0.5, turn = rand() * 3;
+      g.fillStyle = shade(base, (rand() - 0.5) * spread * 1.4);
+      g.globalAlpha = 0.45;
+      wrapped(g, 32, x, y, r, () => dot(g, 0, 0, r, r * flat, turn));
     }
+    g.globalAlpha = 1;
   });
 }
 
@@ -89,13 +161,13 @@ export function carpetTiles(a: string, b: string) {
   return canvasTexture(32, 32, (g) => {
     for (let y = 0; y < 2; y++)
       for (let x = 0; x < 2; x++) {
-        const base = (x + y) % 2 ? a : b;
+        const odd = (x + y) % 2;
+        const base = odd ? a : b;
         g.fillStyle = base;
         g.fillRect(x * 16, y * 16, 16, 16);
-        for (let i = 0; i < 70; i++) {
-          g.fillStyle = shade(base, (rand() - 0.5) * 0.1);
-          g.fillRect(x * 16 + Math.floor(rand() * 16), y * 16 + Math.floor(rand() * 16), 1, 1);
-        }
+        // the pile runs across in one tile and along in the next
+        g.fillStyle = shade(base, -0.02);
+        for (let i = 0.5; i < 16; i += 1.6) odd ? g.fillRect(x * 16, y * 16 + i, 16, 0.6) : g.fillRect(x * 16 + i, y * 16, 0.6, 16);
       }
   });
 }
@@ -108,108 +180,56 @@ export function livingWall() {
   return canvasTexture(32, 32, (g) => {
     g.fillStyle = '#2f5a2a';
     g.fillRect(0, 0, 32, 32);
-    const greens = ['#3f7a34', '#4f9a3c', '#62b04a', '#2c6a33', '#7cc35a', '#376e2f'];
-    for (let i = 0; i < 260; i++) {
-      g.fillStyle = pick(greens);
-      const x = Math.floor(rand() * 32), y = Math.floor(rand() * 32);
-      g.fillRect(x, y, 2, 1);
-      g.fillRect(x, y + 1, 1, 1);
+    const greens = ['#2c6a33', '#376e2f', '#3f7a34', '#4f9a3c', '#62b04a', '#7cc35a'];
+    const N = 420;
+    for (let i = 0; i < N; i++) {
+      // dark leaves at the back, bright ones in front
+      const tone = greens[Math.min(5, Math.floor((i / N) * 5 + rand() * 1.6))];
+      const x = rand() * 32, y = rand() * 32, len = 1.1 + rand() * 1.2, turn = 0.6 + rand() * 2;
+      wrapped(g, 32, x, y, len, () => {
+        g.rotate(turn);
+        g.fillStyle = tone;
+        g.beginPath();
+        g.moveTo(-len, 0);
+        g.quadraticCurveTo(0, -len * 0.75, len, 0);
+        g.quadraticCurveTo(0, len * 0.75, -len, 0);
+        g.fill();
+        g.fillStyle = 'rgba(20,50,30,0.28)';
+        g.fillRect(-len * 0.8, -0.06, len * 1.6, 0.14);
+      });
     }
-    for (let i = 0; i < 8; i++) {
-      g.fillStyle = pick(['#f2d36b', '#e88aa0', '#f6f0e4']);
-      g.fillRect(Math.floor(rand() * 32), Math.floor(rand() * 32), 1, 1);
+    for (let i = 0; i < 9; i++) {
+      const color = pick(['#f2d36b', '#e88aa0', '#f6f0e4']);
+      wrapped(g, 32, rand() * 32, rand() * 32, 1.2, () => {
+        g.fillStyle = color;
+        for (let k = 0; k < 5; k++) dot(g, Math.cos(k * 1.257) * 0.55, Math.sin(k * 1.257) * 0.55, 0.45);
+        g.fillStyle = '#e8a53a';
+        dot(g, 0, 0, 0.32);
+      });
     }
-  }, [1, 1]);
+  }, [1, 1], 16);
 }
 
-export type View = 'rainNight' | 'daylightHills' | 'goldenCity' | 'none' | 'overcastLot';
+export type View = 'harbour' | 'rainNight' | 'daylightHills' | 'goldenCity' | 'none' | 'overcastLot';
 
-/** Pixel-painted scenery behind the windows. */
-export function windowView(kind: View) {
-  return canvasTexture(256, 48, (g, w, h) => {
-    const band = (cols: string[]) => {
-      const bh = Math.ceil(h / cols.length);
-      cols.forEach((c, i) => {
-        g.fillStyle = c;
-        g.fillRect(0, i * bh, w, bh);
-      });
-    };
-    const city = (cols: string[], lit: string[], litChance: number, minH: number, maxH: number) => {
-      let x = 0;
-      while (x < w) {
-        const bw = 6 + Math.floor(rand() * 12);
-        const bh = minH + Math.floor(rand() * (maxH - minH));
-        g.fillStyle = pick(cols);
-        g.fillRect(x, h - bh, bw, bh);
-        for (let wy = h - bh + 2; wy < h - 1; wy += 3)
-          for (let wx = x + 1; wx < x + bw - 1; wx += 2)
-            if (rand() < litChance) {
-              g.fillStyle = pick(lit);
-              g.fillRect(wx, wy, 1, 1);
-            }
-        x += bw + Math.floor(rand() * 2);
-      }
-    };
-    if (kind === 'rainNight') {
-      band(['#1d1b3a', '#25224a', '#2f2a5c', '#3b3170', '#4a3a7e', '#5c4386']);
-      g.fillStyle = '#f4e9c8';
-      g.fillRect(200, 6, 5, 5);
-      g.fillStyle = '#5c4386';
-      g.fillRect(203, 6, 2, 2);
-      city(['#151330', '#1b1840', '#211c48'], ['#f7c46c', '#f39b5b', '#9fe3ff', '#ffde8a'], 0.28, 14, 40);
-      g.fillStyle = 'rgba(190,200,255,0.35)';
-      for (let i = 0; i < 260; i++) g.fillRect(Math.floor(rand() * w), Math.floor(rand() * h), 1, 2 + Math.floor(rand() * 3));
-    } else if (kind === 'goldenCity') {
-      band(['#f7c87a', '#f5b56e', '#f2a061', '#ec8a5a', '#de7558', '#c86452']);
-      g.fillStyle = '#fff1c4';
-      g.fillRect(150, 14, 9, 9);
-      g.fillStyle = '#9b4f4a';
-      g.fillRect(0, h - 8, w, 8);
-      g.fillStyle = '#c9483b';
-      for (let x = 30; x < 140; x += 1) {
-        const y = h - 14 + Math.round(Math.sin((x - 30) / 110 * Math.PI) * -6);
-        g.fillRect(x, y, 1, 1);
-      }
-      g.fillRect(52, h - 26, 2, 18);
-      g.fillRect(110, h - 26, 2, 18);
-      city(['#7d4a4f', '#8e5452', '#6c4049'], ['#ffd98a', '#fff0b8'], 0.12, 10, 34);
-    } else if (kind === 'daylightHills') {
-      band(['#9fd6f2', '#acdcf2', '#bbe2f0', '#cbe8ee', '#dcefe9']);
-      g.fillStyle = '#ffffff';
-      for (const [cx, cy] of [[30, 8], [120, 5], [200, 10]]) {
-        g.fillRect(cx, cy, 16, 3);
-        g.fillRect(cx + 4, cy - 2, 8, 2);
-      }
-      g.fillStyle = '#8fbf7a';
-      for (let x = 0; x < w; x++) g.fillRect(x, h - 20 - Math.round(Math.sin(x / 30) * 5 + Math.sin(x / 11) * 2), 1, 30);
-      g.fillStyle = '#6aa65a';
-      for (let x = 0; x < w; x++) g.fillRect(x, h - 10 - Math.round(Math.sin(x / 17 + 2) * 3), 1, 20);
-      for (let i = 0; i < 26; i++) {
-        const tx = Math.floor(rand() * w), ty = h - 8 - Math.floor(rand() * 6);
-        g.fillStyle = pick(['#3f7d46', '#4b8f4f', '#2f6a3d']);
-        g.fillRect(tx, ty - 6, 3, 6);
-        g.fillRect(tx - 1, ty - 4, 5, 3);
-        g.fillStyle = '#6b4a2f';
-        g.fillRect(tx + 1, ty, 1, 2);
-      }
-    } else if (kind === 'overcastLot') {
-      band(['#b9bfc4', '#c1c6c9', '#c8ccce', '#cfd2d2']);
-      g.fillStyle = '#8e9599';
-      g.fillRect(0, h - 12, w, 12);
-      for (let x = 4; x < w; x += 22) {
-        g.fillStyle = pick(['#a3423a', '#3e5f8a', '#d9d4c7', '#556b4f', '#27303a']);
-        g.fillRect(x, h - 9, 10, 4);
-        g.fillStyle = '#20262c';
-        g.fillRect(x + 1, h - 5, 2, 1);
-        g.fillRect(x + 7, h - 5, 2, 1);
-      }
-      g.fillStyle = '#7d8489';
-      g.fillRect(0, h - 26, w, 14);
-      city(['#9aa1a6', '#a7adb1'], ['#e2e6e8'], 0.05, 8, 18);
-    } else {
-      band(['#1a0d14']);
-    }
-  });
+/** The canvas behind the windows; sky.ts paints the time of day and the weather on it. */
+export const VIEW_W = 256, VIEW_H = 48;
+export const windowView = () => paintedCanvas(VIEW_W, VIEW_H, 6).tex;
+
+/** The big sign a monitor shows while its agent is not coding, on a screen of 32 x 20 units. */
+export function screenSign(g: G, state: string) {
+  if (state === 'waiting') {
+    g.strokeStyle = g.fillStyle = '#ffc94a';
+    stroke(g, 3, [16, 4.5], [16, 10.5]);
+    dot(g, 16, 15.6, 1.8);
+  } else if (state === 'failed') {
+    g.strokeStyle = '#ff5a4f';
+    stroke(g, 2.6, [11, 5], [21, 15]);
+    stroke(g, 2.6, [21, 5], [11, 15]);
+  } else if (state === 'completed') {
+    g.strokeStyle = '#6ee08a';
+    stroke(g, 2.6, [9.5, 10.5], [14, 15], [23, 5.5]);
+  }
 }
 
 /** Little code screen for a monitor, 32x20 px. */
@@ -225,36 +245,24 @@ export function screenTexture(state: string, accent: string, bg: string, seedVal
         while (x < w - 3 && rand() < 0.85) {
           const len = 1 + Math.floor(rand() * 6);
           g.fillStyle = pick(cols);
-          g.fillRect(x, y, Math.min(len, w - 2 - x), 1);
+          pill(g, x, y, Math.min(len, w - 2 - x), 0.9);
           x += len + 1;
         }
       }
       g.fillStyle = '#ffffff';
       g.fillRect(2 + Math.floor(rand() * 20), h - 3, 2, 1);
-    } else if (state === 'waiting') {
-      g.fillStyle = '#ffc94a';
-      g.fillRect(14, 4, 4, 8);
-      g.fillRect(14, 14, 4, 3);
-    } else if (state === 'failed') {
-      g.fillStyle = '#ff5a4f';
-      for (let i = 0; i < 7; i++) {
-        g.fillRect(9 + i * 2, 4 + i * 2, 2, 2);
-        g.fillRect(21 - i * 2, 4 + i * 2, 2, 2);
-      }
-    } else if (state === 'completed') {
-      g.fillStyle = '#6ee08a';
-      for (let i = 0; i < 4; i++) g.fillRect(8 + i * 2, 9 + i * 2, 2, 2);
-      for (let i = 0; i < 7; i++) g.fillRect(14 + i * 2, 13 - i * 2, 2, 2);
+    } else if (state === 'waiting' || state === 'failed' || state === 'completed') {
+      screenSign(g, state);
     } else {
       for (let i = 0; i < 18; i++) {
         g.fillStyle = pick(['#ffffff', accent, '#8fd3ff']);
-        g.fillRect(Math.floor(rand() * w), Math.floor(rand() * h), 1, 1);
+        dot(g, rand() * w, rand() * h, 0.4);
       }
     }
   });
 }
 
-/** Text drawn into a canvas texture with a chunky bitmap feel. */
+/** Text on a plate. */
 export function labelTexture(text: string, opts: { w: number; h: number; bg: string; fg: string; font?: string; size?: number; border?: string }) {
   return canvasTexture(opts.w, opts.h, (g, w, h) => {
     g.fillStyle = opts.bg;
@@ -265,9 +273,9 @@ export function labelTexture(text: string, opts: { w: number; h: number; bg: str
       g.strokeRect(1, 1, w - 2, h - 2);
     }
     g.fillStyle = opts.fg;
-    g.font = `${opts.size ?? Math.floor(h * 0.6)}px ${opts.font ?? '"Silkscreen"'}`;
+    g.font = opts.font ?? signFont(opts.size ?? h * 0.6);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(text, w / 2, h / 2 + 1);
+    g.fillText(text, w / 2, h / 2 + h * 0.04, w - 2);
   });
 }

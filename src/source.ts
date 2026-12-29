@@ -1,6 +1,7 @@
 import type { ToolKind } from './desk';
 import type { Provider, Status } from './data';
 import { S } from './i18n/demo';
+import { assistantName, positionName } from './positions';
 
 export interface Thread {
   id: string;
@@ -67,13 +68,6 @@ export interface AgentSource {
   transcript?(id: string): Promise<TranscriptItem[]>;
 }
 
-export const NAMES: Record<Provider, string[]> = {
-  claude: ['Clara', 'Clemens', 'Cleo', 'Claudia', 'Clint', 'Clarissa', 'Clive', 'Clea', 'Claus', 'Clementine', 'Clio', 'Clayton', 'Claire', 'Clark', 'Cliff', 'Clyde', 'Clover', 'Claudius', 'Clarence', 'Clovis', 'Clelia', 'Cleon', 'Clotilde', 'Clancy', 'Clem', 'Claudine', 'Clarita', 'Cleve', 'Clodagh', 'Clifton', 'Claas', 'Clemente', 'Clarice', 'Cleta', 'Cleopatra', 'Clement'],
-  codex: ['Cora', 'Conrad', 'Cosima', 'Cody', 'Colette', 'Constantin', 'Cosmo', 'Colin', 'Corinna', 'Conny', 'Corvin', 'Coco', 'Cornelius', 'Constanze', 'Corbin', 'Cordula', 'Connor', 'Colleen', 'Coralie', 'Cornelia', 'Conan', 'Coleman', 'Cosette', 'Corin', 'Colombine', 'Coen', 'Cordelia', 'Cole', 'Columbus', 'Concetta', 'Corentin', 'Coby', 'Consuelo', 'Cort', 'Cornel', 'Coraline', 'Cobus', 'Corbinian', 'Colm', 'Courtney'],
-  cursor: ['Kurt', 'Kuno', 'Curtis', 'Kuba', 'Kunigunde', 'Kurti', 'Kira', 'Kai', 'Curt', 'Kunibert', 'Cuno', 'Kurosch', 'Kumiko', 'Kublai', 'Curdin', 'Kunz', 'Kuki', 'Kuma', 'Curzio', 'Kunal', 'Cupido', 'Kuzma', 'Kusi', 'Curro'],
-  gemini: ['Gemma', 'Genevieve', 'Gerda', 'Georg', 'Gesa', 'Gero', 'Gerhard', 'Gertrud', 'Gereon', 'Gerrit', 'Geli', 'Gesine', 'Gerald', 'Geraldine', 'Gernot', 'Genoveva', 'Geert', 'Gerlinde', 'Gena', 'Germaine'],
-};
-export const INTERNS = ['Pia', 'Paul', 'Pepe', 'Paula', 'Pino', 'Pippa', 'Pius', 'Polly', 'Pablo', 'Penny', 'Piet', 'Pauline', 'Pit', 'Pina', 'Paco', 'Petra', 'Pelle', 'Peppa', 'Phil', 'Paolo', 'Perla', 'Piri', 'Poldi', 'Pim', 'Palina', 'Peer', 'Pepper', 'Pavel', 'Pilar', 'Ponyo'];
 const MODELS: Record<Provider, string[]> = {
   claude: ['opus', 'sonnet', 'sonnet', 'haiku'],
   codex: ['gpt-5', 'gpt-5', 'gpt-5-mini'],
@@ -190,11 +184,11 @@ export class DemoSource implements AgentSource {
     if (team < 0) return;
     const provider = pick<Provider>(['claude', 'claude', 'codex', 'codex', 'cursor', 'gemini']);
     const used = this.usedNames();
-    const name = NAMES[provider].find((n) => !used.has(n)) ?? `${pick(NAMES[provider])} ${++this.seq}`;
+    const title = pick(TITLES);
     const t: Sim = {
       id: `th-${++this.seq}`,
-      name,
-      title: pick(TITLES),
+      name: positionName(title, '', used),
+      title,
       provider,
       model: pick(MODELS[provider]),
       team,
@@ -224,7 +218,7 @@ export class DemoSource implements AgentSource {
     const used = this.usedNames();
     const t: Sim = {
       id: `th-${++this.seq}`,
-      name: INTERNS.find((n) => !used.has(n)) ?? 'Pia',
+      name: assistantName(parent.name, used),
       title: S.subagentOf(parent.name),
       provider: parent.provider,
       model: parent.provider === 'claude' ? 'haiku' : parent.model,

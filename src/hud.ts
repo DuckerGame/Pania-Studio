@@ -6,15 +6,14 @@ import type { AgentSource, SourceEvent, Thread } from './source';
 import type { DayCycle } from './sky';
 import type { Sfx } from './audio';
 import { hhmm, type Clock } from './time';
-import { RADIO, SETS, type Item, type Player } from './player';
 import { MODE_LABEL, WEATHER_ICON, type Weather } from './weather';
 import { settings } from './settings';
 import { LANGS, lang, num, setLang, usd, type Lang } from './i18n';
 import { S } from './i18n/hud';
+import type { UsageSource } from './usage';
+import { UsagePanel } from './usagepanel';
 
 const STATUS_LABEL: Record<string, string> = { running: '', ...S.status, boss: '' };
-
-type Tab = 'radio' | 'sets' | 'likes';
 
 export function applyHudTheme(theme: Theme) {
   const r = document.documentElement.style;
@@ -35,14 +34,7 @@ export function applyHudTheme(theme: Theme) {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-const clockOf = (sec: number) => {
-  const s = Math.max(0, Math.floor(sec || 0));
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
-  return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
-};
-
 export class Hud {
-  private scrubAt: number | null = null;
   private root = document.getElementById('hud')!;
   private $ = <T extends HTMLElement = HTMLElement>(sel: string) => this.root.querySelector(sel) as T;
   private hist: number[] = Array(48).fill(0);
@@ -50,11 +42,9 @@ export class Hud {
   private ticker: { t: string; text: string; kind: string }[] = [];
   private names = new Map<string, Thread>();
   private lastWx = '';
+  private usagePanel: UsagePanel;
 
-  private tab: Tab;
-
-  constructor(private theme: Theme, private sfx: Sfx, private clock: Clock, source: AgentSource, private player: Player, private weather: Weather, openSettings: () => void = () => {}) {
-    this.tab = player.current.kind === 'youtube' ? 'sets' : 'radio';
+  constructor(sfx: Sfx, private clock: Clock, source: AgentSource, usage: UsageSource, live: boolean, private weather: Weather, openSettings: () => void = () => {}) {
     for (const t of source.threads()) this.names.set(t.id, t);
     source.subscribe((e) => this.onEvent(e));
     this.root.innerHTML = `
@@ -69,20 +59,7 @@ export class Hud {
         <div class="crew"></div>
       </section>
 
-      <section class="panel deck">
-        <header><span class="kicker">${S.deck}</span><nav class="tabs"><button data-tab="radio">Radio</button><button data-tab="likes">♥ <b class="nlikes">0</b></button></nav></header>
-        <div class="yt"></div>
-        <div class="now">
-          <div class="vinyl"><span></span></div>
-          <div class="meta"><div class="title"></div><div class="artist"></div><div class="bpm"></div></div>
-          <button class="heart" title="${S.like}">♡</button>
-        </div>
-        <div class="seek"><span class="tc now-t">0:00</span><div class="prog" title="${S.seek}"><i></i><b></b></div><span class="tc dur-t">0:00</span></div>
-        <div class="ctrl"><button data-c="prev" title="${S.prev}">◀◀</button><button data-c="play" class="play">▶</button><button data-c="next" title="${S.next}">▶▶</button><span class="sp"></span><button data-c="video" title="${S.showVideo}">Video</button><button data-c="sounds">Sounds</button></div>
-        <div class="eq">${Array.from({ length: 18 }, () => '<i></i>').join('')}</div>
-        <ol class="sets"></ol>
-        <div class="hint">${S.unlockHint}</div>
-      </section>
+      <section class="panel usage"></section>
 
       <section class="panel receipt">
         <div class="kicker">${S.receipt}</div>
@@ -99,58 +76,10 @@ export class Hud {
       <section class="panel ticker"><div class="kicker">${S.grapevine}</div><ol></ol></section>
       <div class="toast"></div>
     `;
-    const deck = this.$('.deck');
-    deck.addEventListener('click', (ev) => {
-      ev.stopPropagation();
+    this.usagePanel = new UsagePanel(this.$('.usage'), usage, live, () => {
       sfx.unlock();
-      const t = ev.target as HTMLElement;
-      const tab = t.closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab | undefined;
-      const c = t.closest<HTMLElement>('[data-c]')?.dataset.c;
-      const li = t.closest<HTMLElement>('li[data-id]');
-      if (tab) {
-        this.tab = tab;
-        player.showLikes = tab === 'likes';
-        this.renderDeck();
-      } else if (t.closest('.heart')) player.like();
-      else if (t.closest('.li-heart') && li) player.like(li.dataset.id);
-      else if (li) {
-        const item = [...RADIO, ...SETS].find((i) => i.id === li.dataset.id);
-        if (item) void player.play(item);
-      } else if (c === 'play') player.toggle();
-      else if (c === 'next') player.next(1);
-      else if (c === 'prev') player.next(-1);
-      else if (c === 'sounds') settings.set('sounds', !settings.get('sounds'));
-      else if (c === 'video') player.setShowVideo(!player.showVideo);
-      else if (t.closest('.yt-close')) player.closeVideo();
+      sfx.play('key');
     });
-    // scrubbing: click or drag along the progress bar
-    const prog = this.$('.prog');
-    let scrub = false;
-    const frac = (ev: PointerEvent) => {
-      const r = prog.getBoundingClientRect();
-      return Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
-    };
-    prog.addEventListener('pointerdown', (ev) => {
-      ev.stopPropagation();
-      sfx.unlock();
-      scrub = true;
-      prog.setPointerCapture(ev.pointerId);
-      this.scrubAt = frac(ev);
-      prog.classList.add('scrub');
-    });
-    prog.addEventListener('pointermove', (ev) => {
-      const r = prog.getBoundingClientRect();
-      prog.style.setProperty('--hover', `${(((ev.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
-      if (scrub) this.scrubAt = frac(ev);
-    });
-    prog.addEventListener('pointerup', (ev) => {
-      if (!scrub) return;
-      scrub = false;
-      prog.classList.remove('scrub');
-      player.seek(frac(ev));
-      this.scrubAt = null;
-    });
-    player.onChange(() => this.renderDeck());
     this.$('.wx').addEventListener('click', (ev) => {
       ev.stopPropagation();
       sfx.unlock();
@@ -169,7 +98,6 @@ export class Hud {
       const picked = (ev.target as HTMLElement).closest<HTMLElement>('[data-lang]')?.dataset.lang as Lang | undefined;
       setLang(picked ?? LANGS[(LANGS.findIndex((l) => l.id === lang) + 1) % LANGS.length].id);
     });
-    this.renderDeck();
     this.renderWeather();
 
     const tps = source.threads().filter((t) => t.status === 'running').reduce((s, t) => s + t.tps, 0);
@@ -183,58 +111,9 @@ export class Hud {
     this.$('.ticker ol').innerHTML = this.ticker.map((e) => `<li class="k-${e.kind}"><time>${e.t}</time>${esc(e.text)}</li>`).join('');
   }
 
-  ytHost() {
-    return this.$('.yt');
-  }
-
   renderWeather() {
     const w = this.weather;
     this.$('.wx').innerHTML = `<b>${WEATHER_ICON[w.state]}</b> ${esc(w.label())} <em>${esc(S.weather(MODE_LABEL[w.mode]))}</em>`;
-  }
-
-  renderDeck() {
-    const p = this.player;
-    const cur = p.current;
-    const deck = this.$('.deck');
-    deck.classList.toggle('playing', p.playing);
-    deck.classList.toggle('rave', p.playing && cur.kind === 'youtube');
-    this.root.querySelectorAll<HTMLElement>('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.tab));
-    this.$('.nlikes').textContent = String(p.likes.size);
-    this.$('.title').textContent = cur.title;
-    this.$('.artist').textContent = cur.artist;
-    this.$('.bpm').innerHTML = `<b>${cur.bpm}</b> BPM · ${esc(cur.mood)}`;
-    const liked = p.likes.has(cur.id);
-    const heart = this.$('.heart');
-    heart.textContent = liked ? '♥' : '♡';
-    heart.classList.toggle('on', liked);
-    this.$('[data-c="play"]').textContent = p.playing ? '❚❚' : '▶';
-    this.$('[data-c="sounds"]').classList.toggle('on', this.sfx.sounds);
-    const vid = this.$('[data-c="video"]');
-    vid.style.display = cur.kind === 'youtube' ? '' : 'none';
-    vid.classList.toggle('on', p.showVideo);
-    const yt = this.$('.yt');
-    if (!yt.querySelector('.yt-close') && yt.classList.contains('on')) yt.insertAdjacentHTML('beforeend', `<button class="yt-close" title="${S.hideVideo}">×</button>`);
-
-    let list: Item[];
-    if (this.tab === 'sets') list = SETS;
-    else if (this.tab === 'likes') list = [...RADIO, ...SETS].filter((i) => p.likes.has(i.id));
-    else {
-      const i = Math.max(0, RADIO.findIndex((x) => x.id === cur.id));
-      list = Array.from({ length: Math.min(6, RADIO.length) }, (_, k) => RADIO[(i + k - 1 + RADIO.length) % RADIO.length]);
-    }
-    const ol = this.$('.sets');
-    ol.innerHTML = list.length
-      ? list
-          .map(
-            (i) => `<li data-id="${i.id}" class="${i.id === cur.id ? 'on' : ''}"><span class="t">${esc(i.title)}</span><em>${esc(i.kind === 'youtube' ? i.artist : i.mood)}</em><button class="li-heart${p.likes.has(i.id) ? ' on' : ''}">${p.likes.has(i.id) ? '♥' : '♡'}</button></li>`,
-          )
-          .join('') +
-        (p.blocked && this.tab === 'sets'
-          ? `<li class="note blocked">${S.embedBlocked} · <a href="https://www.youtube.com/watch?v=${p.blocked.item.videoId}&t=${p.blocked.item.start ?? 0}s" target="_blank" rel="noopener">${S.openOnYouTube}</a></li>`
-          : this.tab === 'sets'
-            ? `<li class="note">${S.moreSets}</li>`
-            : '')
-      : `<li class="note">${S.noLikes}</li>`;
   }
 
   private log(text: string, kind: string) {
@@ -271,17 +150,11 @@ export class Hud {
   }
 
   update(dt: number, now: Date, world: World, source: AgentSource, cycle: DayCycle) {
-    const pr = this.scrubAt ?? this.player.progress();
-    this.$('.prog i').style.width = `${(pr * 100).toFixed(2)}%`;
-    const dur = this.player.duration();
-    this.$('.now-t').textContent = clockOf(pr * dur);
-    this.$('.dur-t').textContent = clockOf(dur);
     if (this.weather.label() !== this.lastWx) {
       this.lastWx = this.weather.label();
       this.renderWeather();
     }
-    this.$('.hint').style.display = this.sfx.ready ? 'none' : '';
-    void dt;
+    this.usagePanel.update(dt);
     this.$('.time').textContent = hhmm(now);
     const rate = this.clock.rate;
     const offset = Math.abs(now.valueOf() - Date.now()) > 90_000 || rate !== 1;
@@ -335,19 +208,6 @@ export class Hud {
     });
     this.$('.pulse .live').innerHTML = S.pulseNow(num(Math.round(tps)), tot.queued);
 
-  }
-
-  /** Called every frame: the EQ follows the beat. */
-  pulse(beat: number, frac: number) {
-    const on = this.player.playing;
-    const k = Math.pow(1 - frac, 2);
-    const e = this.player.energy;
-    this.root.querySelectorAll<HTMLElement>('.eq i').forEach((b, i) => {
-      const wobble = Math.abs(Math.sin(beat * 0.9 + i * 1.7)) * 0.5 + Math.abs(Math.sin(beat * 0.37 + i * 0.6)) * 0.5;
-      const low = i < 4 ? k : k * 0.5;
-      const v = on ? 0.12 + 0.88 * Math.min(1, wobble * (0.45 + 0.4 * e) + low * (0.35 + 0.4 * e)) : 0.08;
-      b.style.height = `${Math.round(v * 100)}%`;
-    });
   }
 }
 

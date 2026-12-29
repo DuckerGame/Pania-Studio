@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { TEAMS } from './data';
 import { toon } from './materials';
 import type { NavGrid } from './nav';
-import { pixelSign, ROOM, rugMesh, type Seat } from './office';
+import { teamSign, ROOM, rugMesh, type Seat } from './office';
 import type { Theme } from './themes';
 
 /** Two bands of desk columns; teams get contiguous runs of columns sized to how many agents they have. */
@@ -70,7 +70,7 @@ export class Floor {
       const name = TEAMS[s.team].name;
       if (this.names[this.signs.indexOf(s)] === name) continue;
       this.names[this.signs.indexOf(s)] = name;
-      const { tex, w, h } = pixelSign((name || ' ').toUpperCase(), TEAMS[s.team].color);
+      const { tex, w, h } = teamSign((name || ' ').toUpperCase(), TEAMS[s.team].color);
       const mat = s.mesh.material as THREE.MeshBasicMaterial;
       mat.map?.dispose();
       mat.map = tex;

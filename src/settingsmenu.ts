@@ -1,7 +1,7 @@
 import { LANGS } from './i18n';
 import { S } from './i18n/settings';
 import { S as HUD } from './i18n/hud';
-import { LIGHT_SHOW_SETTINGS, PIXEL_SETTINGS, RELOADS, SEASON_SETTINGS, TAG_SETTINGS, WEATHER_SETTINGS, settings, type SettingKey, type Settings, type ThemeId } from './settings';
+import { LIGHT_SHOW_SETTINGS, RELOADS, SEASON_SETTINGS, SHARPNESS_SETTINGS, TAG_SETTINGS, WEATHER_SETTINGS, settings, type SettingKey, type Settings, type ThemeId } from './settings';
 import type { SeasonKind } from './seasons';
 import type { Weather } from './weather';
 
@@ -64,7 +64,7 @@ function toggleRow(id: string, text: Text, get: () => boolean, set: (v: boolean)
 }
 const flag = (key: BoolKey, text: Text) => toggleRow(key, text, () => settings.get(key), (v) => settings.set(key, v), undefined, key);
 
-/** one-of-many: a radio group drawn as a row of pixel buttons */
+/** one-of-many: a radio group drawn as a row of buttons */
 function segRow<K extends SettingKey>(key: K, text: Text, options: { v: Settings[K]; label: string }[], note?: () => string, cols = 0): Row {
   const buttons = options.map((o) => {
     const b = h('button', { role: 'radio' }, o.label);
@@ -88,7 +88,7 @@ function segRow<K extends SettingKey>(key: K, text: Text, options: { v: Settings
       const at = options.findIndex((o) => o.v === cur);
       buttons.forEach((b, i) => {
         b.setAttribute('aria-checked', String(i === at));
-        // a value outside the options (e.g. ?px=2.5) still leaves the group reachable by Tab
+        // a value outside the options (e.g. ?sharpness=0.6) still leaves the group reachable by Tab
         b.tabIndex = i === Math.max(0, at) ? 0 : -1;
       });
       if (small && note) small.textContent = note();
@@ -157,7 +157,7 @@ function locationRow(): Row {
   };
 }
 
-/** The settings menu: a pixel control panel over the office. Every control is a real button or input. */
+/** The settings menu: a control panel over the office. Every control is a real button or input. */
 export class SettingsMenu {
   isOpen = false;
   private root = h('div', { id: 'settings' });
@@ -181,7 +181,7 @@ export class SettingsMenu {
           segRow('language', S.language, LANGS.map((l) => ({ v: l.id, label: l.label }))),
           segRow('theme', S.theme, deps.themes.map((t) => ({ v: t.id, label: t.label })), undefined, 2),
           segRow('tags', S.tags, TAG_SETTINGS.map((v) => ({ v, label: S.tagsOpt[v] }))),
-          segRow('pixel', S.pixel, PIXEL_SETTINGS.map((v) => ({ v: v as number, label: v ? `${v}×` : S.pixelAuto }))),
+          segRow('sharpness', S.sharpness, SHARPNESS_SETTINGS.map((v) => ({ v: v as number, label: v ? `${v * 100} %` : S.sharpnessAuto }))),
         ],
       },
       {
