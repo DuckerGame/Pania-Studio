@@ -1,3 +1,4 @@
+import { githubHref, labelColor } from './safe-links';
 import { S } from './i18n/board';
 
 export interface BoardItem {
@@ -43,7 +44,7 @@ const DEMO: BoardData = {
   projects: [
     {
       id: 'demo/1',
-      title: 'T3 Office',
+      title: 'Pania Studio',
       columns: [{ name: 'Backlog', color: 'GRAY' }, { name: 'Ready', color: 'BLUE' }, { name: 'In progress', color: 'ORANGE' }, { name: 'Done', color: 'GREEN' }],
       items: ['Backlog', 'Backlog', 'Ready', 'Ready', 'In progress', 'Done', 'Done', 'Done'].map((status, i) => ({
         id: `d${i}`, status, title: S.demoNotes[i], number: 40 + i, kind: 'issue' as const, labels: [], assignees: [], updatedAt: '',
@@ -203,7 +204,7 @@ export class PinboardView {
         <span class="sp"></span>
         <button data-a="done" class="${this.hideDone ? 'on' : ''}">${this.hideDone ? S.showDone : S.hideDone}</button>
         <button data-a="refresh" class="${this.src.loading ? 'busy' : ''}">↻ ${this.src.loading ? S.loading : ago(d.fetchedAt)}</button>
-        ${p?.url ? `<a class="btn" href="${p.url}" target="_blank" rel="noopener">GitHub ↗</a>` : ''}
+        ${p?.url ? `<a class="btn" href="${githubHref(p.url)}" target="_blank" rel="noopener">GitHub ↗</a>` : ''}
         <button data-a="close" title="${S.back}">✕</button>
       </header>
       ${d.demo ? `<p class="cfg">${S.demoHint}</p>` : ''}
@@ -214,13 +215,13 @@ export class PinboardView {
           (c) => `<section style="--col:${COLUMN_COLOR[c.color] ?? '#9a9aa2'}"><h4><i></i>${esc(c.name)}<b>${c.items.length}</b></h4><ol>${c.items
             .map((it, k) => {
               const closed = it.state === 'CLOSED' || it.state === 'MERGED';
-              return `<li><a class="note k-${it.kind}${closed ? ' closed' : ''} t${k % 3}" ${it.url ? `href="${it.url}" target="_blank" rel="noopener"` : ''}>
+              return `<li><a class="note k-${it.kind}${closed ? ' closed' : ''} t${k % 3}" ${it.url ? `href="${githubHref(it.url)}" target="_blank" rel="noopener"` : ''}>
                 <span class="pin"></span>
                 <span class="ref">${it.kind === 'pr' ? 'PR ' : ''}${it.number ? `#${it.number}` : S.draft}${it.repo ? ` · ${esc(it.repo.split('/')[1])}` : ''}</span>
                 <span class="tt">${esc(it.title)}</span>
                 ${it.labels.length || it.assignees.length ? `<span class="meta">${it.labels
                   .slice(0, 3)
-                  .map((l) => `<em style="background:#${l.color};color:${ink(l.color)}">${esc(l.name.replace(/^(priority|area):/, ''))}</em>`)
+                  .map((l) => `<em style="background:#${labelColor(l.color)};color:${ink(l.color)}">${esc(l.name.replace(/^(priority|area):/, ''))}</em>`)
                   .join('')}${it.assignees.map((a) => `<u title="${esc(a)}">${esc(a.slice(0, 2).toUpperCase())}</u>`).join('')}</span>` : ''}
               </a></li>`;
             })

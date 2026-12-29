@@ -77,9 +77,9 @@ export const DEFAULTS: Readonly<Settings> = {
   sounds: true,
   soundVolume: 0.7,
   musicVolume: 0.7,
-  weather: 'real',
-  lat: 48.21,
-  lon: 16.37,
+  weather: 'sim',
+  lat: 13.76,
+  lon: 100.5,
   seasons: 'auto',
   lightShow: 'full',
   strobe: !reducedMotion,
@@ -98,7 +98,7 @@ export const SETTING_KEYS = Object.keys(DEFAULTS) as SettingKey[];
 /** settings that only take effect after a reload; `set` reloads the page for these */
 export const RELOADS: readonly SettingKey[] = ['language', 'theme'];
 
-const KEY = 'office.settings';
+const KEY = 'pania-studio.settings';
 const oneOf = <T extends string | number>(list: readonly T[]) => (v: unknown): v is T => list.includes(v as T);
 const bool = (v: unknown): v is boolean => typeof v === 'boolean';
 const range = (lo: number, hi: number) => (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;

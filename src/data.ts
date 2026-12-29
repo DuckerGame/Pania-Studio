@@ -30,10 +30,10 @@ export const PROVIDERS: Record<Provider, { label: string; shirts: string[]; trim
 };
 
 export const TEAMS = [
-  { name: 'Web App', color: '#e7a948' },
-  { name: 'Bots iOS', color: '#5fb3a2' },
-  { name: 'T3 Tools', color: '#9b7fe0' },
-  { name: 'Infra', color: '#e0727a' },
+  { name: 'Pania Client', color: '#e7a948' },
+  { name: 'Pania Server', color: '#5fb3a2' },
+  { name: 'Pania Website', color: '#9b7fe0' },
+  { name: 'Pania Studio', color: '#e0727a' },
 ];
 
 export const BOSS = {

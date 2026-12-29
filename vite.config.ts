@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin, type PreviewServer, type ViteDevServer } from 'vite';
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import net from 'node:net';
+import { localSecurity } from './server/security.ts';
 import { t3Api } from './server/t3.ts';
 import { t3Costs } from './server/costs.ts';
 
@@ -104,6 +104,11 @@ function githubBoard(): Plugin {
   let cache: { at: number; body: string } | null = null;
   const mount = (server: ViteDevServer | PreviewServer) => {
     server.middlewares.use('/api/board', async (req, res) => {
+      if (process.env.PANIA_GITHUB !== '1') {
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ configured: false, projects: [] }));
+        return;
+      }
       const force = req.url?.includes('refresh=1');
       if (!force && cache && Date.now() - cache.at < 60_000) {
         res.setHeader('content-type', 'application/json');
@@ -133,31 +138,11 @@ function githubBoard(): Plugin {
   return { name: 'office-github-board', configureServer: mount, configurePreviewServer: mount };
 }
 
-/** Chrome resolves localhost to ::1 here; old 127.0.0.1 bookmarks get forwarded and then redirected by index.html. */
-function ipv4Bridge(): Plugin {
-  const mount = (server: ViteDevServer | PreviewServer) => {
-    server.httpServer?.once('listening', () => {
-      const addr = server.httpServer!.address();
-      if (!addr || typeof addr === 'string' || addr.address === '127.0.0.1') return;
-      net
-        .createServer((sock) => {
-          const up = net.connect(addr.port, addr.address);
-          sock.pipe(up).pipe(sock);
-          up.on('error', () => sock.destroy());
-          sock.on('error', () => up.destroy());
-        })
-        .on('error', () => {})
-        .listen(addr.port, '127.0.0.1');
-    });
-  };
-  return { name: 'office-ipv4-bridge', configureServer: mount, configurePreviewServer: mount };
-}
-
 export default defineConfig({
-  server: { host: 'localhost', port: 5173, strictPort: true },
+  server: { host: '127.0.0.1', cors: false, port: 5173, strictPort: true },
   // `npm start` / `npx t3-office`: the built office with the same local API; takes the next free port if 5173 is busy
-  preview: { host: 'localhost', port: 5173 },
+  preview: { host: '127.0.0.1', cors: false, port: 5173 },
   // three.js and the whole office in one chunk is fine for a page that is served locally
   build: { chunkSizeWarningLimit: 1500 },
-  plugins: [githubBoard(), ipv4Bridge(), t3Api(), t3Costs()],
+  plugins: [localSecurity(), githubBoard(), t3Api(), t3Costs()],
 });

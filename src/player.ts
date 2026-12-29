@@ -1,6 +1,6 @@
 import { LofiEngine, TRACKS, type Track } from './music';
 import type { Sfx } from './audio';
-import setList from './sets.json';
+
 
 export interface Item {
   id: string;
@@ -16,18 +16,8 @@ export interface Item {
   track?: Track;
 }
 
-/** YouTube sets live in sets.json; `node scripts/add-set.mjs <url>` analyses one for the light show and adds it there */
-export const SETS: Item[] = (setList as { videoId: string; title: string; artist: string; bpm: number; start?: number }[]).map((s) => ({
-  id: `yt-${s.videoId}`,
-  kind: 'youtube',
-  title: s.title,
-  artist: s.artist,
-  mood: 'Boiler Room',
-  bpm: s.bpm,
-  energy: 1,
-  videoId: s.videoId,
-  start: s.start,
-}));
+/** External media is disabled in Pania Studio. */
+export const SETS: Item[] = [];
 
 export const RADIO: Item[] = TRACKS.map((t) => ({ id: t.id, kind: 'lofi', title: t.title, artist: t.artist, mood: t.mood, bpm: t.bpm, energy: 0.3, track: t }));
 
@@ -49,18 +39,6 @@ declare global {
   }
 }
 
-let ytApi: Promise<void> | undefined;
-function loadYouTube() {
-  ytApi ??= new Promise<void>((resolve) => {
-    if (window.YT?.Player) return resolve();
-    window.onYouTubeIframeAPIReady = () => resolve();
-    const s = document.createElement('script');
-    s.src = 'https://www.youtube.com/iframe_api';
-    document.head.appendChild(s);
-  });
-  return ytApi;
-}
-
 /** One deck: the generative radio or a YouTube set, plus likes. */
 export class Player {
   current: Item;
@@ -68,7 +46,7 @@ export class Player {
   likes: Set<string>;
   showLikes = false;
   /** the YouTube picture costs GPU time; by default only the sound plays */
-  showVideo = localStorage.getItem('office.video') === '1';
+  showVideo = localStorage.getItem('pania-studio.video') === '1';
   private engine?: LofiEngine;
   private yt?: YTPlayer;
   private ytStarted = 0;
@@ -79,16 +57,16 @@ export class Player {
   private savedAt = 0;
 
   constructor(private sfx: Sfx, private ytHost: () => HTMLElement) {
-    this.likes = new Set(JSON.parse(localStorage.getItem('office.likes') ?? '[]') as string[]);
-    const last = localStorage.getItem('office.track');
+    this.likes = new Set(JSON.parse(localStorage.getItem('pania-studio.likes') ?? '[]') as string[]);
+    const last = localStorage.getItem('pania-studio.track');
     this.current = [...RADIO, ...SETS].find((i) => i.id === last) ?? RADIO[Math.floor(Math.random() * RADIO.length)];
     sfx.onUnlock(() => {
       this.engine = new LofiEngine(sfx.ctx!, sfx.musicBus!, sfx.noise!);
       this.engine.onEnd = () => this.next();
-      if (localStorage.getItem('office.playing') === '1') void this.play(this.current);
+      if (localStorage.getItem('pania-studio.playing') === '1') void this.play(this.current);
     });
     try {
-      this.resume = JSON.parse(localStorage.getItem('office.pos') ?? 'null') as { id: string; t: number } | null;
+      this.resume = JSON.parse(localStorage.getItem('pania-studio.pos') ?? 'null') as { id: string; t: number } | null;
     } catch {
       this.resume = null;
     }
@@ -99,15 +77,15 @@ export class Player {
     this.listeners.push(fn);
   }
   private changed() {
-    localStorage.setItem('office.track', this.current.id);
-    localStorage.setItem('office.playing', this.playing ? '1' : '0');
+    localStorage.setItem('pania-studio.track', this.current.id);
+    localStorage.setItem('pania-studio.playing', this.playing ? '1' : '0');
     for (const f of this.listeners) f();
   }
 
   private savePos() {
     // before the first play of this visit the stored position is still the one to come back to
     if (this.resume || (!this.playing && !this.position())) return;
-    localStorage.setItem('office.pos', JSON.stringify({ id: this.current.id, t: Math.round(this.position()) }));
+    localStorage.setItem('pania-studio.pos', JSON.stringify({ id: this.current.id, t: Math.round(this.position()) }));
   }
 
   get energy() {
@@ -166,7 +144,7 @@ export class Player {
 
   setShowVideo(on: boolean) {
     this.showVideo = on;
-    localStorage.setItem('office.video', on ? '1' : '0');
+    localStorage.setItem('pania-studio.video', on ? '1' : '0');
     this.syncVideo();
     this.changed();
   }
@@ -192,7 +170,7 @@ export class Player {
   blocked: { item: Item; code: number } | null = null;
 
   async play(item: Item) {
-    if (item.kind === 'youtube') this.blocked = null;
+    if (item.kind === 'youtube') return;
     this.sfx.unlock();
     this.stopAll();
     const at = this.resume?.id === item.id ? this.resume.t : 0;
@@ -203,49 +181,6 @@ export class Player {
       this.ytHost().classList.remove('on', 'audio');
       this.engine?.play(item.track!);
       if (at > 1 && this.engine?.duration) this.engine.seek(at / this.engine.duration);
-    } else {
-      const start = at > 1 ? at : item.start;
-      this.ytStarted = performance.now();
-      await loadYouTube();
-      const host = this.ytHost();
-      this.syncVideo();
-      if (this.yt) {
-        this.yt.loadVideoById({ videoId: item.videoId!, startSeconds: start });
-      } else {
-        const el = document.createElement('div');
-        host.replaceChildren(el);
-        this.yt = new window.YT!.Player(el, {
-          videoId: item.videoId,
-          width: '100%',
-          height: '100%',
-          playerVars: { start, autoplay: 1, controls: 1, rel: 0, playsinline: 1, modestbranding: 1, origin: location.origin },
-          events: {
-            onReady: (e: { target: YTPlayer }) => {
-              e.target.setVolume(this.ytVolume);
-              e.target.playVideo();
-            },
-            onError: (e: { data: number }) => {
-              // 101/150: the owner blocks this embed here; fall back to the radio and offer a link
-              if (this.current.kind !== 'youtube') return;
-              const it = this.current;
-              this.ytHost().classList.remove('on', 'audio');
-              this.blocked = { item: it, code: e.data };
-              void this.play(RADIO[0]);
-            },
-            onStateChange: (e: { data: number }) => {
-              // 1 playing, 2 paused, 0 ended
-              if (this.current.kind !== 'youtube') return;
-              if (e.data === 1 && !this.playing) {
-                this.playing = true;
-                this.changed();
-              } else if ((e.data === 2 || e.data === 0) && this.playing) {
-                this.playing = false;
-                this.changed();
-              }
-            },
-          },
-        });
-      }
     }
     this.changed();
   }
@@ -284,7 +219,7 @@ export class Player {
   like(id = this.current.id) {
     if (this.likes.has(id)) this.likes.delete(id);
     else this.likes.add(id);
-    localStorage.setItem('office.likes', JSON.stringify([...this.likes]));
+    localStorage.setItem('pania-studio.likes', JSON.stringify([...this.likes]));
     this.changed();
   }
 

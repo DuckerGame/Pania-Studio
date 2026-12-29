@@ -628,6 +628,7 @@ function pullRequests(threadId: string): PrOut[] {
  * most once a minute, in the background. Without gh, or without a login, this stays off and T3's snapshot is all there is.
  */
 function refreshPrs(prs: PrOut[]) {
+  if (process.env.PANIA_GITHUB !== '1') return;
   const now = Date.now();
   if (ghSync.busy || now < ghSync.offUntil || now - ghSync.at < GH_EVERY) return;
   const want = new Map<string, { owner: string; repo: string; number: number }>();
@@ -1204,6 +1205,7 @@ export function t3Api(): Plugin {
     if (hit && Date.now() - hit.at < ttl) return hit;
     const r = build();
     const entry = { at: Date.now(), code: r.code, body: JSON.stringify(r.body) };
+    if (cache.size >= 256) cache.delete(cache.keys().next().value!);
     cache.set(key, entry);
     return entry;
   };
@@ -1247,6 +1249,7 @@ export function t3Api(): Plugin {
       }
       if (path === '/thread') {
         const id = q.get('id') ?? '';
+        if (!id || id.length > 256) return send(res, 400, { ok: false, reason: 'invalid-id' });
         const limit = Math.min(120, Math.max(10, Number(q.get('limit')) || 60));
         const r = cached(`thread:${id}:${limit}:${force}`, 1500, () => {
           const g = guarded(() => transcript(id, limit), force);
@@ -1259,6 +1262,7 @@ export function t3Api(): Plugin {
         return send(res, r.code, r.body);
       }
       if (path === '/focus' && req.method === 'POST') {
+        if (process.platform !== 'darwin') return send(res, 501, { ok: false, reason: 'unsupported-platform' });
         execFile('open', ['-b', 'com.t3tools.t3code'], (err) => send(res, err ? 500 : 200, { ok: !err, reason: err?.message }));
         return;
       }

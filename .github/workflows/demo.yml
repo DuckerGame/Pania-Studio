@@ -4,8 +4,6 @@ name: Demo
 # To turn it on: make the repository public, then Settings → Pages → Source: GitHub Actions.
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -30,7 +28,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       # a static build has no local API, so the page runs on demo data
       - run: npx vite build --base=/${{ github.event.repository.name }}/
         env:

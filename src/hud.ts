@@ -59,6 +59,7 @@ export class Hud {
     source.subscribe((e) => this.onEvent(e));
     this.root.innerHTML = `
       <section class="panel clock">
+        <div class="kicker">PANIA STUDIO</div>
         <div class="time"></div>
         <div class="date"></div>
         <div class="sun"><span class="arc"><i></i></span><span class="times"></span></div>
@@ -69,7 +70,7 @@ export class Hud {
       </section>
 
       <section class="panel deck">
-        <header><span class="kicker">${S.deck}</span><nav class="tabs"><button data-tab="radio">Radio</button><button data-tab="sets">Boiler Room</button><button data-tab="likes">♥ <b class="nlikes">0</b></button></nav></header>
+        <header><span class="kicker">${S.deck}</span><nav class="tabs"><button data-tab="radio">Radio</button><button data-tab="likes">♥ <b class="nlikes">0</b></button></nav></header>
         <div class="yt"></div>
         <div class="now">
           <div class="vinyl"><span></span></div>

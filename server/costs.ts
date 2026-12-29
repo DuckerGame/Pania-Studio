@@ -805,14 +805,17 @@ function send(res: ServerResponse, code: number, body: string) {
 /** GET /api/t3/costs?range=24h|7d|30d|90d[&tz=Europe/Vienna][&force=1] */
 export function t3Costs(): Plugin {
   let corpus: { at: number; data: Promise<Corpus> } | null = null;
+  let collecting = false;
   const results = new Map<string, { at: number; body: string }>();
   const getCorpus = (force: boolean) => {
-    if (!corpus || force || Date.now() - corpus.at > TTL) {
+    if (!corpus || (!collecting && ((force && Date.now() - corpus.at > 10_000) || Date.now() - corpus.at > TTL))) {
+      collecting = true;
       const data = collect();
       corpus = { at: Date.now(), data };
       data.catch(() => {
         corpus = null;
       });
+      void data.then(() => { collecting = false; }, () => { collecting = false; });
     }
     return corpus.data;
   };
@@ -823,7 +826,12 @@ export function t3Costs(): Plugin {
     server.middlewares.use('/api/t3/costs', async (req: IncomingMessage, res: ServerResponse) => {
       const q = new URL(req.url ?? '/', 'http://x').searchParams;
       const range = RANGES[q.get('range') ?? ''] ? q.get('range')! : '30d';
-      const tz = q.get('tz') || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+      let tz: string;
+      try {
+        tz = new Intl.DateTimeFormat('en', { timeZone: q.get('tz') || undefined }).resolvedOptions().timeZone;
+      } catch {
+        return send(res, 400, JSON.stringify({ ok: false, code: 'invalid-timezone' }));
+      }
       const force = q.get('force') === '1';
       const key = `${range}|${tz}`;
       const hit = results.get(key);
@@ -852,6 +860,7 @@ export function t3Costs(): Plugin {
           ...aggregate(c, range, tz),
           t3: threads,
         });
+        if (results.size >= 64) results.delete(results.keys().next().value!);
         results.set(key, { at: Date.now(), body });
         send(res, 200, body);
       } catch (e) {

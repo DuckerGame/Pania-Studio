@@ -1,8 +1,8 @@
 {
-  "name": "t3-office",
+  "name": "pania-studio",
   "version": "0.1.0",
   "private": true,
-  "description": "A pixel-art office that shows what your T3 Code agents are doing, live.",
+  "description": "Pania Studio: a local, read-only pixel-art workspace for T3 Code agents.",
   "keywords": [
     "t3-code",
     "agents",
@@ -15,19 +15,19 @@
     "visualization",
     "vite"
   ],
-  "homepage": "https://github.com/felixgollnhuber/t3-office#readme",
+  "homepage": "https://github.com/DuckerGame/Pania-Studio#readme",
   "bugs": {
-    "url": "https://github.com/felixgollnhuber/t3-office/issues"
+    "url": "https://github.com/DuckerGame/Pania-Studio/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/felixgollnhuber/t3-office.git"
+    "url": "git+https://github.com/DuckerGame/Pania-Studio.git"
   },
   "author": "Felix Gollnhuber",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "t3-office": "bin/t3-office.mjs"
+    "pania-studio": "bin/t3-office.mjs"
   },
   "files": [
     "bin",
@@ -48,7 +48,7 @@
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p . && tsc -p tsconfig.node.json",
-    "add-set": "node scripts/add-set.mjs"
+    "test": "node --experimental-strip-types --test tests/*.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/bitcount-prop-single": "^5.3.0",
@@ -56,7 +56,7 @@
     "@fontsource/silkscreen": "^5.3.0",
     "@fontsource/vt323": "^5.3.0",
     "three": "^0.186.1",
-    "vite": "^8.3.4"
+    "vite": "8.3.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

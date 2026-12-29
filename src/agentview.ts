@@ -264,16 +264,16 @@ export class AgentInspector {
       `${
         parent || kids.length
           ? `<section><h5>${parent ? S.belongsTo : S.subagents}</h5><div class="kids">${(parent ? [parent] : kids.map((k) => k.thread))
-              .map((k) => `<button data-agent="${k.id}">${esc(k.name)} <small>${STATUS_LABEL[k.status]}</small></button>`)
+              .map((k) => `<button data-agent="${esc(k.id)}">${esc(k.name)} <small>${STATUS_LABEL[k.status]}</small></button>`)
               .join('')}</div></section>`
           : ''
       }
-      ${manager ? `<section><h5>${S.workingFor}</h5><div class="kids"><button data-agent="${manager.id}">${esc(manager.name)} <small>${STATUS_LABEL[manager.status]}</small></button></div></section>` : ''}
+      ${manager ? `<section><h5>${S.workingFor}</h5><div class="kids"><button data-agent="${esc(manager.id)}">${esc(manager.name)} <small>${STATUS_LABEL[manager.status]}</small></button></div></section>` : ''}
       ${
         reports.length
           ? `<section><h5>${S.runsThreads(reports.length)}</h5><div class="kids">${reports
               .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status])
-              .map((k) => `<button data-agent="${k.id}" class="s-${k.status}">${esc(k.name)} <small>${STATUS_LABEL[k.status]}</small></button>`)
+              .map((k) => `<button data-agent="${esc(k.id)}" class="s-${k.status}">${esc(k.name)} <small>${STATUS_LABEL[k.status]}</small></button>`)
               .join('')}</div></section>`
           : ''
       }`,

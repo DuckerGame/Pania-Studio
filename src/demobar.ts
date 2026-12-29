@@ -10,7 +10,7 @@ export function showDemoBar(repo: string) {
   // a .panel: taps on it do not reach the office, and it fades out while a close-up is open
   bar.className = 'panel demobar';
   bar.innerHTML = `
-    <p><b>T3 Office</b> <span>${S.pitch}</span></p>
+    <p><b>Pania Studio</b> <span>${S.pitch}</span></p>
     <a class="btn" target="_blank" rel="noopener"></a>
     <button class="x" aria-label="${S.close}">×</button>`;
   const link = bar.querySelector('a')!;

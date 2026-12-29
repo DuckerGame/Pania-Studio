@@ -132,7 +132,7 @@ export const THEMES: Theme[] = [
   {
     id: 'campus',
     index: 2,
-    label: 'Valley Campus',
+    label: 'Pania Studio',
     tagline: S.campus.tagline,
     bg: '#cfe6e2',
     slab: '#e8e1d2',
