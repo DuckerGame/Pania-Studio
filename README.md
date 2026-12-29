@@ -1,22 +1,31 @@
 ﻿# Pania Studio
 
-ออฟฟิศ pixel-art สำหรับดูสถานะผู้ช่วย AI ใน T3 Code ของทีม Pania Land
+หมู่บ้านสตูดิโอสำหรับดูสถานะผู้ช่วย AI ใน T3 Code ใช้ฉาก Lumeria และภาพเคลื่อนไหว Human ชาย–หญิงจากตัวเกม Pania Land ปัจจุบัน
 Fork จาก [T3 Office](https://github.com/felixgollnhuber/t3-office) โดย Felix Gollnhuber ภายใต้ MIT License
 ไม่ใช่ผลิตภัณฑ์ทางการของ T3 Code
 
 ## เริ่มใช้งานบน Windows
 
-ต้องมี Node.js 22.13 ขึ้นไป (ทดสอบด้วย 24.18.0)
+ต้องมี Node.js 22.13 ขึ้นไป (ทดสอบด้วย 24.18.0) และ Godot 4.7.2 สำหรับส่งออกภาพจาก Client ตั้ง `GODOT_BIN` หากโปรแกรมอยู่คนละตำแหน่ง
 
 ```powershell
 cd E:\PaniaLand\studio
 . 'E:\PaniaLand\Build-Env.ps1'
 npm ci --ignore-scripts
+npm run assets:import
 npm start
 ```
 
 ค่าเริ่มต้นเปิดข้อมูลจำลอง ไม่อ่านบทสนทนาจริงและไม่เรียก GitHub
 เปิด URL ที่แสดงใน terminal (ปกติ http://127.0.0.1:5173)
+
+หน้าแรกแสดงฉาก Lumeria รวมหน้าร้านปัจจุบัน ตัวละคร Apprentice และ Mage ทั้งสองเพศใช้ภาพเคลื่อนไหวที่เรนเดอร์ด้วยโมเดล ชุด แสง สี และลายเส้นของตัวเกมจริง
+กดชื่อเพื่อดูงาน/บทสนทนา กรองทีม ค้นหา หยุดภาพ และซูมได้
+เมนู “สำนักงานเดิม” (`?view=classic`) ยังเปิดมุมมอง T3 Office พร้อม usage/pinboard และเครื่องมือเดิม
+
+Assets เป็นภาพที่ส่งออกไว้ใน `public/pania-current/` ไม่แก้ต้นฉบับและไม่รวมไว้ใน public Git
+เครื่องใหม่ต้องมี `../client` หรือรัน `npm run assets:import -- <path-to-client>`
+ดูแหล่งที่มาและขอบเขตลิขสิทธิ์ใน [Pania assets](docs/PANIA-ASSETS.md)
 
 ```powershell
 npm start -- --live             # อ่านข้อมูล T3 และ usage ในเครื่อง
@@ -52,7 +61,7 @@ npm audit
 
 สำหรับ dev mode ใช้ `$env:PANIA_LOCAL_DATA='1'` และ `$env:PANIA_GITHUB='1'` เฉพาะ process เมื่อต้องการแต่ละ integration
 Build อยู่ใน `dist/` บน E: คีย์ลัด `,` เปิด settings, `b` ดู usage, `c` สลับกล้องอัตโนมัติ
-ภาษา UI ยังเป็น English/German ตาม upstream; ยังไม่ได้แปลไทยทั้งระบบ
+หน้าหมู่บ้านใช้ UI ภาษาไทย; สำนักงานเดิมยังเป็น English/German ตาม upstream
 GitHub pinboard ใช้ `office.config.json` ตามตัวอย่าง ไฟล์จริงถูก gitignore
 อย่าเปิดพอร์ตผ่าน tunnel หรือ reverse proxy; แอปไม่มี login สำหรับผู้ใช้หลายคน
 โปรแกรมหรือผู้ใช้อื่นที่เข้าถึง loopback ของเครื่องเดียวกันยังอ่าน API ได้เมื่อเปิด `--live`
@@ -60,6 +69,7 @@ GitHub pinboard ใช้ `office.config.json` ตามตัวอย่าง
 ## เอกสาร
 
 - [ผลตรวจความปลอดภัย](docs/SECURITY-REVIEW.md)
+- [ฉากหมู่บ้านและ assets จริง](docs/PANIA-ASSETS.md)
 - [ขอบเขตงานและการส่งมอบ](docs/HANDOFF.md)
 - [เอกสาร upstream เดิม](docs/UPSTREAM-README.md) — บางคำสั่งและฟีเจอร์เปลี่ยนแล้วใน fork
 - [MIT License](LICENSE) — รักษาเครดิตเจ้าของเดิม

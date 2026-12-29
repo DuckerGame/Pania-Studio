@@ -13,3 +13,21 @@
   retained MIT attribution, review report and explicit live-data opt-in.
 - Tests use disabled integrations; no real T3 transcripts are copied or committed.
 - See SECURITY-REVIEW.md for findings, fixes and validation limits.
+
+## Follow-up: actual Pania Land assets
+
+User requested proceeding with a new Pania Studio using the game's assets.
+Owner: Codex; independent reviewer: village_review. Scope and validation are in
+PANIA-ASSETS.md. New default village, Thai dashboard and original animated Human
+models; previous office stays available through `?view=classic`. Source assets and
+all three game repositories remain unchanged. Assets are imported locally rather
+than relicensed or published with the MIT code.
+
+## Current-runtime replacement and Client retirement - 29 December 2026
+
+Owner: Codex. User rejected the Human Start prototype and explicitly authorized
+retiring the old asset set from both Studio and Client. Current Studio uses actual
+Godot captures of Lumeria and production guild Humans, with local sprite playback.
+The previous follow-up's claim that Client is unchanged is superseded: Client
+atlas indexes, editor palettes, art-direction guidance and retired art were updated.
+No source Human model or animation was altered. Review/validation: PANIA-ASSETS.md.

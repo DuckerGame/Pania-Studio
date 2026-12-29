@@ -74,3 +74,8 @@ Weather เป็น simulation; เลือก Real จึงส่งพิ�
 - GitHub Actions ยังอ้าง action version tags ตาม upstream ไม่ได้ pin commit SHA
 - Live macOS focus และพฤติกรรมบน Linux/macOS ยังไม่ได้ทดสอบ
 - Audit 0 หมายถึงไม่พบ advisory ที่รู้จัก ณ วันที่ตรวจ ไม่ได้พิสูจน์ว่าไม่มี malware
+
+2026-12-29 follow-up: no dependencies changed for the current-runtime art viewer.
+Local server/security regression tests passed 4/4. A fresh npm audit attempt
+failed to resolve registry.npmjs.org (ENOTFOUND); the previous audit result is not
+a new online verification.

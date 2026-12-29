@@ -21,7 +21,7 @@ try {
     return route.continue();
   });
   const address = server.httpServer.address();
-  await page.goto(`http://127.0.0.1:${address.port}/?source=demo`, { waitUntil: 'networkidle' });
+  await page.goto(`http://127.0.0.1:${address.port}/?source=demo&view=classic`, { waitUntil: 'networkidle' });
   await page.waitForSelector('.crew', { state: 'visible' });
   assert.equal(await page.title(), 'Pania Studio');
   assert.match(await page.locator('#hud').innerText(), /PANIA STUDIO/);
